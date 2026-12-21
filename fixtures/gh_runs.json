@@ -1,0 +1,8 @@
+[
+  {"workflowName": "ci.yml", "conclusion": "success", "createdAt": "2026-12-20T10:00:00Z"},
+  {"workflowName": "ci.yml", "conclusion": "success", "createdAt": "2026-12-19T10:00:00Z"},
+  {"workflowName": "ci.yml", "conclusion": "failure", "createdAt": "2026-12-15T09:30:00Z"},
+  {"workflowName": "audit.yml", "conclusion": "success", "createdAt": "2026-12-10T08:00:00Z"},
+  {"workflowName": "ci.yml", "conclusion": "in_progress", "createdAt": "2026-12-21T11:00:00Z"},
+  {"workflowName": "ci.yml", "conclusion": "success", "createdAt": "2026-10-01T10:00:00Z"}
+]

@@ -1,0 +1,15 @@
+{
+  "vulnerabilities": {
+    "found": true,
+    "count": 1,
+    "list": [
+      {
+        "advisory": {
+          "id": "RUSTSEC-2026-0001",
+          "title": "Example vulnerability in fixture"
+        },
+        "package": {"name": "fixture-dep", "version": "1.0.0"}
+      }
+    ]
+  }
+}
