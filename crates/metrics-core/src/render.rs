@@ -277,6 +277,30 @@ mod tests {
         assert!(block.len() <= BUDGET);
     }
 
+    /// Golden snapshot: the exact rendered bytes are reviewable in
+    /// fixtures/expected_block.md. Update with GOLDEN_UPDATE=1.
+    #[test]
+    fn rendered_block_matches_golden() {
+        let text = render_block(
+            &snapshot(true),
+            Some("https://estate.wyattau.com/r/fetch-kit"),
+            false,
+        )
+        .unwrap()
+        .join("\n")
+            + "\n";
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/expected_block.md"
+        );
+        if std::env::var("GOLDEN_UPDATE").is_ok() {
+            std::fs::write(path, &text).expect("write golden");
+        }
+        let expected =
+            std::fs::read_to_string(path).expect("golden missing: run GOLDEN_UPDATE=1 cargo test");
+        assert_eq!(text, expected);
+    }
+
     #[test]
     fn rendered_block_has_no_em_dash() {
         let text = render_block(&snapshot(true), Some("https://example.org"), false)
