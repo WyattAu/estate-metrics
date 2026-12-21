@@ -71,11 +71,18 @@ enum Family {
 
 #[derive(Subcommand)]
 enum RenderCmd {
-    /// Render the managed block from a snapshot envelope.
+    /// Render the managed block (or a full README from readme.toml).
     Readme {
         readme: PathBuf,
         #[arg(long)]
         snapshot: PathBuf,
+        /// Structured metadata; when given, the whole README is rendered
+        /// from it plus --template instead of splicing the managed block.
+        #[arg(long)]
+        toml: Option<PathBuf>,
+        /// Markdown template for --toml mode (default: the built-in one).
+        #[arg(long)]
+        template: Option<PathBuf>,
         /// Exit 1 when the block is stale instead of writing.
         #[arg(long)]
         check: bool,
@@ -84,6 +91,14 @@ enum RenderCmd {
         /// Show open advisory ids (private surfaces only).
         #[arg(long)]
         include_advisory_ids: bool,
+    },
+    /// Print the Documentation table from an estate.docs.index envelope.
+    Docs {
+        #[arg(long)]
+        index: PathBuf,
+        /// Prefix for relative doc paths (e.g. a GitHub blob URL).
+        #[arg(long)]
+        base_url: Option<String>,
     },
 }
 
@@ -184,6 +199,8 @@ fn main() {
                 RenderCmd::Readme {
                     readme,
                     snapshot,
+                    toml,
+                    template,
                     check,
                     detail_url,
                     include_advisory_ids,
@@ -215,37 +232,110 @@ fn main() {
                     std::process::exit(1);
                 }
             };
-            let original = match std::fs::read_to_string(&readme) {
-                Ok(t) => t,
-                Err(e) => {
-                    eprintln!("estate-metrics: {}: {e}", readme.display());
-                    std::process::exit(1);
-                }
-            };
-            let updated = metrics_core::splice(&original, &block);
-            if check {
-                if updated != original {
-                    eprintln!(
-                        "STALE: {}: managed block is stale; run render readme",
-                        readme.display()
-                    );
-                    1
-                } else {
-                    println!("ok: {}", readme.display());
-                    0
-                }
-            } else {
-                match std::fs::write(&readme, updated) {
-                    Ok(()) => {
-                        println!("rendered: {}", readme.display());
+            if let Some(toml_path) = toml {
+                let spec_text = match std::fs::read_to_string(&toml_path) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        eprintln!("estate-metrics: {}: {e}", toml_path.display());
+                        std::process::exit(1);
+                    }
+                };
+                let spec: metrics_core::ReadmeSpec = match toml::from_str(&spec_text) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("estate-metrics: {}: {e}", toml_path.display());
+                        std::process::exit(1);
+                    }
+                };
+                let tpl = match &template {
+                    Some(path) => match std::fs::read_to_string(path) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            eprintln!("estate-metrics: {}: {e}", path.display());
+                            std::process::exit(1);
+                        }
+                    },
+                    None => metrics_core::DEFAULT_TEMPLATE.to_string(),
+                };
+                let updated = metrics_core::render_template(&tpl, &spec, &block);
+                let original = std::fs::read_to_string(&readme).unwrap_or_default();
+                let code = if check {
+                    if updated != original {
+                        eprintln!("STALE: {}: rendered README is stale", readme.display());
+                        1
+                    } else {
+                        println!("ok: {}", readme.display());
                         0
                     }
+                } else {
+                    match std::fs::write(&readme, updated) {
+                        Ok(()) => {
+                            println!("rendered: {}", readme.display());
+                            0
+                        }
+                        Err(e) => {
+                            eprintln!("estate-metrics: {}: {e}", readme.display());
+                            1
+                        }
+                    }
+                };
+                code
+            } else {
+                let original = match std::fs::read_to_string(&readme) {
+                    Ok(t) => t,
                     Err(e) => {
                         eprintln!("estate-metrics: {}: {e}", readme.display());
+                        std::process::exit(1);
+                    }
+                };
+                let updated = metrics_core::splice(&original, &block);
+                if check {
+                    if updated != original {
+                        eprintln!(
+                            "STALE: {}: managed block is stale; run render readme",
+                            readme.display()
+                        );
                         1
+                    } else {
+                        println!("ok: {}", readme.display());
+                        0
+                    }
+                } else {
+                    match std::fs::write(&readme, updated) {
+                        Ok(()) => {
+                            println!("rendered: {}", readme.display());
+                            0
+                        }
+                        Err(e) => {
+                            eprintln!("estate-metrics: {}: {e}", readme.display());
+                            1
+                        }
                     }
                 }
             }
+        }
+        Command::Render {
+            what: RenderCmd::Docs { index, base_url },
+        } => {
+            let text = match std::fs::read_to_string(&index) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("estate-metrics: {}: {e}", index.display());
+                    std::process::exit(1);
+                }
+            };
+            let env: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            if env["kind"] != "estate.docs.index" {
+                eprintln!(
+                    "estate-metrics: {}: not an estate.docs.index envelope",
+                    index.display()
+                );
+                std::process::exit(1);
+            }
+            for line in metrics_core::docs_table(&env, base_url.as_deref()) {
+                println!("{line}");
+            }
+            0
         }
     };
     std::process::exit(code);

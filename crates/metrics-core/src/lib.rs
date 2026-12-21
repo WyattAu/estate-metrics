@@ -6,8 +6,13 @@
 
 pub mod envelope;
 pub mod metric;
+pub mod readme;
 pub mod render;
 
 pub use envelope::{envelope, now_iso, FMT, VER};
 pub use metric::{Label, Metric, MetricError, Unit};
+pub use readme::{
+    badges_markdown, docs_table, media_markdown, render_template, MediaItem, ReadmeSpec,
+    DEFAULT_TEMPLATE,
+};
 pub use render::{render_block, splice, RenderError, BEGIN, BUDGET, END};

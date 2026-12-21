@@ -127,17 +127,35 @@ impl Metric {
         })
     }
 
-    /// Human formatting for the README table.
+    /// Human formatting for the README table. Must stay byte-identical
+    /// to the Python pilot renderer: ratios as percent, counts with
+    /// thousands separators.
     pub fn display_value(&self) -> String {
         match (&self.value, self.unit) {
             (Value::Number(n), Unit::Ratio) => {
                 format!("{:.1} %", n.as_f64().unwrap_or(0.0) * 100.0)
             }
+            (Value::Number(n), Unit::Count) => match n.as_u64() {
+                Some(v) => group_thousands(v),
+                None => n.to_string(),
+            },
             (Value::Number(n), _) => n.to_string(),
             (Value::String(s), _) => s.clone(),
             (v, _) => v.to_string(),
         }
     }
+}
+
+fn group_thousands(v: u64) -> String {
+    let digits = v.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -189,6 +207,16 @@ mod tests {
         assert!(MetricError::EmptySource.to_string().contains("provenance"));
         let err = Metric::new("x", json!(1), Unit::Text, Label::Measured, "src");
         assert!(err.unwrap_err().to_string().contains("text"));
+    }
+
+    #[test]
+    fn count_uses_thousands_separators() {
+        let m = Metric::new("d", json!(2499), Unit::Count, Label::Measured, "s").unwrap();
+        assert_eq!(m.display_value(), "2,499");
+        let small = Metric::new("d", json!(42), Unit::Count, Label::Measured, "s").unwrap();
+        assert_eq!(small.display_value(), "42");
+        let big = Metric::new("d", json!(1234567), Unit::Count, Label::Measured, "s").unwrap();
+        assert_eq!(big.display_value(), "1,234,567");
     }
 
     #[test]
