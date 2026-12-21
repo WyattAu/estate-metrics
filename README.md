@@ -11,7 +11,7 @@ Design and decision records live in the canon:
 | Path | Contents |
 |---|---|
 | `crates/metrics-core` | typed contract: `estate.data` envelopes, metric records, managed-block rendering |
-| `crates/metrics-cli` | the `estate-metrics` binary: `collect cargo|ci|security|all`, `render readme` |
+| `crates/metrics-cli` | the `estate-metrics` binary: `collect cargo|ci|security|code|docs|git|graph|size|all`, `render readme` |
 | `worker/` | Cloudflare Worker: read-only API over Postgres via Hyperdrive (Phase 1) |
 | `schemas/` | JSON Schema per envelope kind (v1) |
 | `fixtures/` | recorded upstream responses shared by tests |
