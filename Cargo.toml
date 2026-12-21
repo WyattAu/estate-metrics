@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/metrics-core", "crates/metrics-cli"]
+members = ["crates/metrics-core", "crates/metrics-cli", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,4 +16,5 @@ toml = "0.8"
 clap = { version = "4", features = ["derive"] }
 ureq = { version = "2", features = ["json"] }
 civil-date = "0.2"
+schemars = "0.8"
 metrics-core = { path = "crates/metrics-core" }

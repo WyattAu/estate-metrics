@@ -4,6 +4,7 @@
 //! and [`END`]) and never touches anything outside it. Output is a pure
 //! function of the snapshot: same input, same bytes.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -15,7 +16,7 @@ pub const END: &str = "<!-- estate-metrics managed: end -->";
 pub const BUDGET: usize = 60;
 
 /// The merged snapshot payload (`estate.metrics.snapshot` data).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Snapshot {
     pub repo: String,
     pub repo_slug: String,

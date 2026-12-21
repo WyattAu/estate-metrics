@@ -11,8 +11,8 @@ use serde_json::Value;
 const UA: &str = "estate-metrics/0.1 (https://wyattau.com)";
 
 #[cfg(not(target_arch = "wasm32"))]
-pub fn fetch_crates(name: &str) -> Result<Value, String> {
-    let url = format!("https://crates.io/api/v1/crates/{name}");
+pub fn fetch_crates_from(base: &str, name: &str) -> Result<Value, String> {
+    let url = format!("{base}/api/v1/crates/{name}");
     let agent = ureq::AgentBuilder::new().user_agent(UA).build();
     let res = agent
         .get(&url)
@@ -20,6 +20,13 @@ pub fn fetch_crates(name: &str) -> Result<Value, String> {
         .map_err(|e| format!("crates.io: {e}"))?;
     res.into_json::<Value>()
         .map_err(|e| format!("crates.io: {e}"))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn fetch_crates(name: &str) -> Result<Value, String> {
+    let base =
+        std::env::var("ESTATE_CRATES_BASE").unwrap_or_else(|_| "https://crates.io".to_string());
+    fetch_crates_from(&base, name)
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -77,4 +84,54 @@ pub fn git(repo: &str, args: &[&str]) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// Serve exactly one request with the given status line and body;
+    /// returns the base URL to point the collector at.
+    fn serve_once(status: &str, body: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let status = status.to_string();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn upstream_500_is_an_error_not_a_zero() {
+        let base = serve_once("500 Internal Server Error", "{}");
+        let err = fetch_crates_from(&base, "anything").unwrap_err();
+        assert!(err.contains("crates.io"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn valid_json_parses() {
+        let base = serve_once(
+            "200 OK",
+            r#"{"crate":{"max_version":"1.0.0","downloads":5,"recent_downloads":1}}"#,
+        );
+        let v = fetch_crates_from(&base, "anything").expect("valid response");
+        assert_eq!(v["crate"]["max_version"], "1.0.0");
+    }
+
+    #[test]
+    fn malformed_json_is_an_error() {
+        let base = serve_once("200 OK", "not json");
+        assert!(fetch_crates_from(&base, "anything").is_err());
+    }
 }
