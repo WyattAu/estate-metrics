@@ -2,3 +2,11 @@
 name = "fixture-crate"
 version = "0.2.0"
 edition = "2021"
+rust-version = "1.85"
+
+[features]
+default = []
+
+[dependencies]
+itoa = "0.4"
+serde = "1"

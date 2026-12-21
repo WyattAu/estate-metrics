@@ -7,7 +7,7 @@ use std::process::Command;
 use metrics_core::{envelope, Label, Metric, Unit};
 use serde_json::{json, Value};
 
-use super::{cargo, ci, security};
+use super::{cargo, ci, code, graph, security};
 
 fn git_commit(repo: &str) -> String {
     Command::new("git")
@@ -109,10 +109,14 @@ pub fn collect(
     let cargo_env = cargo::collect(repo, crates, at)?;
     let ci_env = ci::collect_slug(slug, runs, at)?;
     let sec_env = security::collect_repo(repo, audit, at)?;
+    let code_env = code::collect(repo, at)?;
+    let graph_env = graph::collect(repo, at)?;
     let families = [
         ("cargo", &cargo_env),
         ("ci", &ci_env),
         ("security", &sec_env),
+        ("code", &code_env),
+        ("graph", &graph_env),
     ];
     let repo_name = std::path::Path::new(repo)
         .file_name()
@@ -127,6 +131,8 @@ pub fn collect(
             "cargo": cargo_env["data"].clone(),
             "ci": ci_env["data"].clone(),
             "security": sec_env["data"].clone(),
+            "code": code_env["data"].clone(),
+            "graph": graph_env["data"].clone(),
         },
         "metrics": metric_rows(&families),
     });

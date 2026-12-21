@@ -4,5 +4,7 @@
 pub mod all;
 pub mod cargo;
 pub mod ci;
+pub mod code;
+pub mod graph;
 pub mod security;
 pub mod timeparse;

@@ -56,6 +56,8 @@ enum Command {
 enum Family {
     Cargo,
     Ci,
+    Code,
+    Graph,
     Security,
     All,
 }
@@ -124,6 +126,8 @@ fn main() {
                 Family::Security => {
                     collectors::security::collect_repo(&repo_s, audit, now.as_deref())
                 }
+                Family::Code => collectors::code::collect(&repo_s, now.as_deref()),
+                Family::Graph => collectors::graph::collect(&repo_s, now.as_deref()),
                 Family::All => slug
                     .as_deref()
                     .ok_or_else(|| "--slug is required for all".to_string())
