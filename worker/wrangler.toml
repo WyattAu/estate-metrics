@@ -2,5 +2,10 @@ name = "estate-metrics-worker"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 
-# Read-only API. The Hyperdrive binding is added when the Postgres
-# warehouse exists (Phase 1); no writes ever come through this Worker.
+# Read-only API over the estate metrics warehouse.
+# Writes happen only from the ingest job (estate-metrics ship -> d1 execute),
+# never through this Worker.
+[[d1_databases]]
+binding = "ESTATE_DB"
+database_name = "estate-metrics"
+database_id = "648cfbfd-7af7-4001-8844-545f94dc37c4"

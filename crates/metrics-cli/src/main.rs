@@ -5,6 +5,7 @@
 
 mod collectors;
 mod output;
+mod ship;
 mod upstream;
 
 use std::path::PathBuf;
@@ -46,6 +47,14 @@ enum Command {
         #[arg(long)]
         artifacts: Option<PathBuf>,
         /// Output file; stdout when omitted.
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+    /// Emit idempotent warehouse SQL for a snapshot envelope.
+    Ship {
+        #[arg(long)]
+        snapshot: PathBuf,
+        /// Write SQL here instead of stdout.
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
@@ -125,6 +134,35 @@ fn load(path: &Option<PathBuf>) -> Option<serde_json::Value> {
 fn main() {
     let cli = Cli::parse();
     let code = match cli.command {
+        Command::Ship { snapshot, out } => {
+            let text = match std::fs::read_to_string(&snapshot) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("estate-metrics: {}: {e}", snapshot.display());
+                    std::process::exit(1);
+                }
+            };
+            let env: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            match ship::snapshot_sql(&env) {
+                Ok(sql) => {
+                    match out {
+                        Some(path) => {
+                            if let Err(e) = std::fs::write(&path, sql) {
+                                eprintln!("estate-metrics: {}: {e}", path.display());
+                                std::process::exit(1);
+                            }
+                            println!("shipped: {}", path.display());
+                        }
+                        None => print!("{sql}"),
+                    }
+                    0
+                }
+                Err(e) => {
+                    eprintln!("estate-metrics: {e}");
+                    1
+                }
+            }
+        }
         Command::Collect {
             family,
             repo,
