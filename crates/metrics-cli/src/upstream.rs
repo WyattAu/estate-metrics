@@ -61,3 +61,20 @@ pub fn run_audit(repo: &str) -> Result<Value, String> {
         .map_err(|e| format!("cargo audit: {e}"))?;
     serde_json::from_slice::<Value>(&out.stdout).map_err(|e| format!("cargo audit json: {e}"))
 }
+
+/// Run git in the repo, returning stdout. Used by the git-history collector.
+pub fn git(repo: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new("git")
+        .args(["-C", repo])
+        .args(args)
+        .output()
+        .map_err(|e| format!("git: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "git {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}

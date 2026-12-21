@@ -41,6 +41,10 @@ enum Command {
         /// Recorded `cargo audit --json` output (offline replay).
         #[arg(long)]
         audit_file: Option<PathBuf>,
+        /// Existing build-artifact directory for the size family
+        /// (default: <repo>/target/release).
+        #[arg(long)]
+        artifacts: Option<PathBuf>,
         /// Output file; stdout when omitted.
         #[arg(short, long)]
         out: Option<PathBuf>,
@@ -57,7 +61,10 @@ enum Family {
     Cargo,
     Ci,
     Code,
+    Docs,
+    Git,
     Graph,
+    Size,
     Security,
     All,
 }
@@ -111,6 +118,7 @@ fn main() {
             crates_file,
             runs_file,
             audit_file,
+            artifacts,
             out,
         } => {
             let repo_s = repo.display().to_string();
@@ -127,12 +135,33 @@ fn main() {
                     collectors::security::collect_repo(&repo_s, audit, now.as_deref())
                 }
                 Family::Code => collectors::code::collect(&repo_s, now.as_deref()),
+                Family::Docs => Ok(collectors::docs::collect(&repo_s, now.as_deref())),
+                Family::Git => Ok(collectors::git::collect(&repo_s, now.as_deref())),
                 Family::Graph => collectors::graph::collect(&repo_s, now.as_deref()),
+                Family::Size => Ok(collectors::size::collect(
+                    &repo_s,
+                    artifacts
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .as_deref(),
+                    now.as_deref(),
+                )),
                 Family::All => slug
                     .as_deref()
                     .ok_or_else(|| "--slug is required for all".to_string())
                     .and_then(|s| {
-                        collectors::all::collect(&repo_s, s, crates, runs, audit, now.as_deref())
+                        collectors::all::collect(
+                            &repo_s,
+                            s,
+                            crates,
+                            runs,
+                            audit,
+                            artifacts
+                                .as_ref()
+                                .map(|p| p.display().to_string())
+                                .as_deref(),
+                            now.as_deref(),
+                        )
                     }),
             };
             match result {
