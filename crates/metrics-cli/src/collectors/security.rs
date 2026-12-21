@@ -1,21 +1,9 @@
 //! Security collector: open advisories from cargo audit.
 
 use std::path::Path;
-use std::process::Command;
 
 use metrics_core::envelope;
 use serde_json::{json, Value};
-
-/// Run cargo audit in the repo. It exits non-zero when advisories
-/// exist; the JSON on stdout is parsed regardless of exit code.
-pub fn run_audit(repo: &str) -> Result<Value, String> {
-    let out = Command::new("cargo")
-        .args(["audit", "--json"])
-        .current_dir(repo)
-        .output()
-        .map_err(|e| format!("cargo audit: {e}"))?;
-    serde_json::from_slice::<Value>(&out.stdout).map_err(|e| format!("cargo audit json: {e}"))
-}
 
 pub fn collect(repo: &str, audit: &Value, at: Option<&str>) -> Value {
     let vulns = audit["vulnerabilities"]["list"]
@@ -48,7 +36,7 @@ pub fn collect(repo: &str, audit: &Value, at: Option<&str>) -> Value {
 pub fn collect_repo(repo: &str, audit: Option<Value>, at: Option<&str>) -> Result<Value, String> {
     let payload = match audit {
         Some(v) => v,
-        None => run_audit(repo)?,
+        None => crate::upstream::run_audit(repo)?,
     };
     Ok(collect(repo, &payload, at))
 }

@@ -132,3 +132,50 @@ pub fn collect(
     });
     Ok(envelope("estate.metrics.snapshot", data, at))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collect_merges_families_with_fixtures() {
+        let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/repo");
+        let crates: Value =
+            serde_json::from_str(include_str!("../../../../fixtures/crates_io.json")).unwrap();
+        let runs: Value =
+            serde_json::from_str(include_str!("../../../../fixtures/gh_runs.json")).unwrap();
+        let audit: Value =
+            serde_json::from_str(include_str!("../../../../fixtures/audit.json")).unwrap();
+        let env = collect(
+            repo,
+            "WyattAu/fixture",
+            Some(crates),
+            Some(runs),
+            Some(audit),
+            Some("2026-12-21T12:00:00Z"),
+        )
+        .unwrap();
+        assert_eq!(env["kind"], "estate.metrics.snapshot");
+        assert_eq!(env["data"]["collected_at"], "2026-12-21T12:00:00Z");
+        let names: Vec<&str> = env["data"]["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["name"].as_str().unwrap())
+            .collect();
+        assert!(names.contains(&"cargo.downloads"));
+        assert!(names.contains(&"ci.pass_rate.30d"));
+        assert!(names.contains(&"security.advisories.open"));
+    }
+
+    #[test]
+    fn error_family_is_skipped_not_blanked() {
+        let cargo_env = json!({"data": {"status": "error", "error": "boom"}});
+        let ci_env = json!({"data": {"status": "ok", "pass_rate": 0.5, "runs_completed": 2, "source": "gh"}});
+        let rows = metric_rows(&[("cargo", &cargo_env), ("ci", &ci_env)]);
+        assert_eq!(rows.len(), 2);
+        assert!(rows
+            .iter()
+            .all(|r| r["name"].as_str().unwrap().starts_with("ci.")));
+    }
+}

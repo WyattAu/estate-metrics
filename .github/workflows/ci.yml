@@ -22,3 +22,7 @@ jobs:
       tier: a
       all-features: true
       wasm-targets: true
+      # Process surfaces excluded from the line gate (see template
+      # ADR-0005): CLI glue and the upstream IO module are exercised
+      # by the live smoke test, not by unit tests.
+      coverage-ignore-regex: "crates/metrics-cli/src/main\\.rs|crates/metrics-cli/src/upstream\\.rs"

@@ -5,6 +5,7 @@
 
 mod collectors;
 mod output;
+mod upstream;
 
 use std::path::PathBuf;
 

@@ -6,8 +6,6 @@ use std::path::Path;
 use metrics_core::envelope;
 use serde_json::{json, Value};
 
-const UA: &str = "estate-metrics/0.1 (https://wyattau.com)";
-
 fn read_manifest(repo: &str) -> Result<toml::Value, String> {
     let text = std::fs::read_to_string(Path::new(repo).join("Cargo.toml"))
         .map_err(|e| format!("{repo}/Cargo.toml: {e}"))?;
@@ -41,23 +39,6 @@ fn workspace_crates(repo: &str, doc: &toml::Value) -> usize {
     count.max(1)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn fetch_crates(name: &str) -> Result<Value, String> {
-    let url = format!("https://crates.io/api/v1/crates/{name}");
-    let agent = ureq::AgentBuilder::new().user_agent(UA).build();
-    let res = agent
-        .get(&url)
-        .call()
-        .map_err(|e| format!("crates.io: {e}"))?;
-    res.into_json::<Value>()
-        .map_err(|e| format!("crates.io: {e}"))
-}
-
-#[cfg(target_arch = "wasm32")]
-fn fetch_crates(_name: &str) -> Result<Value, String> {
-    Err("network not available on wasm; pass --crates-file".to_string())
-}
-
 pub fn collect(repo: &str, crates: Option<Value>, at: Option<&str>) -> Result<Value, String> {
     let doc = read_manifest(repo)?;
     let pkg = doc.get("package");
@@ -84,7 +65,10 @@ pub fn collect(repo: &str, crates: Option<Value>, at: Option<&str>) -> Result<Va
         "workspace_crates": workspace_crates(repo, &doc),
         "source": format!("https://crates.io/crates/{name}"),
     });
-    match crates.map(Ok).unwrap_or_else(|| fetch_crates(&name)) {
+    match crates
+        .map(Ok)
+        .unwrap_or_else(|| crate::upstream::fetch_crates(&name))
+    {
         Ok(payload) => {
             let c = &payload["crate"];
             data["version_published"] = c["max_version"].clone();

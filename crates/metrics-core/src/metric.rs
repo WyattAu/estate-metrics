@@ -173,6 +173,24 @@ mod tests {
     }
 
     #[test]
+    fn display_values_by_unit() {
+        let n = Metric::new("n", json!(42), Unit::Count, Label::Measured, "s").unwrap();
+        assert_eq!(n.display_value(), "42");
+        let t = Metric::new("t", json!("0.3.1"), Unit::Text, Label::Measured, "s").unwrap();
+        assert_eq!(t.display_value(), "0.3.1");
+        let ms = Metric::new("ms", json!(12.5), Unit::Millis, Label::Sampled, "s").unwrap();
+        assert_eq!(ms.display_value(), "12.5");
+    }
+
+    #[test]
+    fn errors_display_and_text_unit_mismatch() {
+        assert_eq!(MetricError::EmptyName.to_string(), "metric name is empty");
+        assert!(MetricError::EmptySource.to_string().contains("provenance"));
+        let err = Metric::new("x", json!(1), Unit::Text, Label::Measured, "src");
+        assert!(err.unwrap_err().to_string().contains("text"));
+    }
+
+    #[test]
     fn label_kebab_case_roundtrip() {
         let m = Metric::new("x", json!(1), Unit::Count, Label::BuildOnly, "s").unwrap();
         let j = serde_json::to_value(&m).unwrap();

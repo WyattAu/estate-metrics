@@ -24,3 +24,18 @@ pub fn emit(env: &Value, out: Option<&Path>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_file() {
+        let dir = std::env::temp_dir().join(format!("em-out-{}", std::process::id()));
+        let path = dir.join("env.json");
+        emit(&serde_json::json!({"fmt": "estate.data"}), Some(&path));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("estate.data"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

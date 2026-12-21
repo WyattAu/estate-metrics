@@ -1,35 +1,9 @@
 //! CI collector: pass rate over a window plus the last failure.
 
-use std::process::Command;
-
 use metrics_core::envelope;
 use serde_json::{json, Value};
 
 use super::timeparse::parse_ts;
-
-/// Shell out to gh for the last 60 workflow runs (native only).
-pub fn gh_runs(slug: &str) -> Result<Vec<Value>, String> {
-    let out = Command::new("gh")
-        .args([
-            "run",
-            "list",
-            "--repo",
-            slug,
-            "--limit",
-            "60",
-            "--json",
-            "workflowName,conclusion,createdAt",
-        ])
-        .output()
-        .map_err(|e| format!("gh: {e}"))?;
-    if !out.status.success() {
-        return Err(format!(
-            "gh failed: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
-    }
-    serde_json::from_slice::<Vec<Value>>(&out.stdout).map_err(|e| format!("gh json: {e}"))
-}
 
 pub fn collect(slug: &str, runs: &[Value], window_days: i64, at: Option<&str>) -> Value {
     let now = parse_ts(&metrics_core::now_iso(at)).unwrap_or(0);
@@ -83,7 +57,7 @@ pub fn collect(slug: &str, runs: &[Value], window_days: i64, at: Option<&str>) -
 pub fn collect_slug(slug: &str, runs: Option<Value>, at: Option<&str>) -> Result<Value, String> {
     let list = match runs {
         Some(v) => v.as_array().cloned().unwrap_or_default(),
-        None => gh_runs(slug)?,
+        None => crate::upstream::gh_runs(slug)?,
     };
     Ok(collect(slug, &list, 30, at))
 }

@@ -238,6 +238,45 @@ mod tests {
     }
 
     #[test]
+    fn splice_appends_at_eof_without_heading() {
+        let base = "# x\n\ntext\n";
+        let block = render_block(&snapshot(false), None, false).unwrap();
+        let out = splice(base, &block);
+        assert!(out.starts_with("# x"));
+        assert!(out.contains(BEGIN));
+        assert_eq!(out, splice(&out, &block));
+    }
+
+    #[test]
+    fn detail_url_renders_live_link() {
+        let text = render_block(&snapshot(false), Some("https://estate.example/r/x"), false)
+            .unwrap()
+            .join("\n");
+        assert!(text.contains("[live data](https://estate.example/r/x)"));
+    }
+
+    #[test]
+    fn budget_truncation_emits_more_metrics_line() {
+        let mut snap = snapshot(false);
+        for i in 0..60 {
+            snap.metrics.push(
+                Metric::new(
+                    format!("m.{i:02}"),
+                    json!(i),
+                    Unit::Count,
+                    Label::Measured,
+                    "s",
+                )
+                .unwrap(),
+            );
+        }
+        let block = render_block(&snap, Some("https://u"), false).unwrap();
+        let text = block.join("\n");
+        assert!(text.contains("more metrics in the"));
+        assert!(block.len() <= BUDGET);
+    }
+
+    #[test]
     fn rendered_block_has_no_em_dash() {
         let text = render_block(&snapshot(true), Some("https://example.org"), false)
             .unwrap()
