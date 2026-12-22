@@ -43,3 +43,30 @@ export CLOUDFLARE_ACCOUNT_ID=26966ba2f4b3a12cb750cd615c8d0bcf
 bunx wrangler@3 d1 execute estate-metrics --remote --file "$tmp/ingest.sql" 2>&1 \
   | grep -E '"Total queries executed"|"success"' || true
 echo "shipped $(grep -c 'insert or ignore' "$tmp/ingest.sql") statement(s)"
+
+# Refresh the managed README block in each pilot repo with the snapshot
+# just collected. Pushes only with a repo lease (the fleet gate), and
+# only when the rendered block actually changed.
+for repo in "${PILOTS[@]}"; do
+  dir="$ESTATE/$repo"
+  snap="$tmp/$repo.snapshot.json"
+  [ -d "$dir" ] && [ -f "$snap" ] || continue
+  mkdir -p "$dir/.estate/metrics"
+  cp "$snap" "$dir/.estate/metrics/snapshot.json"
+  "$BIN" render readme "$dir/README.md" --snapshot "$dir/.estate/metrics/snapshot.json" >/dev/null 2>&1
+  if git -C "$dir" diff --quiet -- README.md .estate; then
+    echo "readme $repo: unchanged"
+    continue
+  fi
+  if ! repo-lease acquire "$repo" 15 >/dev/null 2>&1; then
+    echo "readme $repo: changed but lease busy, leaving for the operator" >&2
+    continue
+  fi
+  git -C "$dir" add README.md .estate
+  git -C "$dir" commit -q -m "docs: estate-metrics block refresh (automated)"
+  if git -C "$dir" push -q origin main 2>/dev/null; then
+    echo "readme $repo: refreshed and pushed"
+  else
+    echo "readme $repo: push failed (see above), commit kept locally" >&2
+  fi
+done
