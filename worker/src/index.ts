@@ -13,6 +13,25 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json", "X-Api-Version": "1" },
   });
 
+const sha1 = async (s: string) => {
+  const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+// Conditional GET: identical payloads answer 304, so pollers cost no
+// D1 row reads beyond the query itself and no egress at all.
+const etagged = async (request: Request, body: unknown, status = 200) => {
+  const text = JSON.stringify(body);
+  const etag = `"${await sha1(text)}"`;
+  if (request.headers.get("if-none-match") === etag) {
+    return new Response(null, { status: 304, headers: { ETag: etag } });
+  }
+  return new Response(text, {
+    status,
+    headers: { "Content-Type": "application/json", "X-Api-Version": "1", ETag: etag },
+  });
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -25,7 +44,7 @@ export default {
       const { results } = await env.ESTATE_DB.prepare(
         "select distinct repo from latest_metric order by repo",
       ).all();
-      return json({ repos: results.map((r) => r.repo) });
+      return await etagged(request, { repos: results.map((r) => r.repo) });
     }
 
     const h = path.match(/^\/repos\/([^/]+)\/history$/);
@@ -46,7 +65,7 @@ export default {
              where r.name = ?1 order by s.collected_at`,
           ).bind(repo);
       const { results } = await stmt.all();
-      return json({ repo, metric: metric ?? null, history: results });
+      return await etagged(request, { repo, metric: metric ?? null, history: results });
     }
 
     const m = path.match(/^\/repos\/([^/]+)$/);
@@ -58,7 +77,7 @@ export default {
          from latest_metric where repo = ?1 order by metric`,
       ).bind(repo).all();
       if (results.length === 0) return json({ error: "unknown repo", repo }, 404);
-      return json({ repo, metrics: results });
+      return await etagged(request, { repo, metrics: results });
     }
 
     return json({ error: "not found" }, 404);
