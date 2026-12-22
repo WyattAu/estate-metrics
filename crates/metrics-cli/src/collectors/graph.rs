@@ -8,8 +8,18 @@ use metrics_core::envelope;
 use serde_json::{json, Value};
 
 pub fn collect(repo: &str, at: Option<&str>) -> Result<Value, String> {
-    let lock_text = std::fs::read_to_string(Path::new(repo).join("Cargo.lock"))
-        .map_err(|e| format!("{repo}/Cargo.lock: {e}"))?;
+    let lock_text = match std::fs::read_to_string(Path::new(repo).join("Cargo.lock")) {
+        Ok(t) => t,
+        Err(_) => {
+            // No lockfile is a legitimate state (libraries often omit
+            // it): a fact, not an error, and never a silent zero.
+            return Ok(envelope(
+                "estate.metrics.graph",
+                json!({"status": "no-lockfile", "reason": "Cargo.lock absent"}),
+                at,
+            ));
+        }
+    };
     let lock: toml::Value = lock_text
         .parse()
         .map_err(|e| format!("{repo}/Cargo.lock: {e}"))?;

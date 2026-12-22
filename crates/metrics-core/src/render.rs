@@ -61,6 +61,9 @@ impl std::error::Error for RenderError {}
 
 fn advisory_value(snapshot: &Snapshot, count: &Value, include_ids: bool) -> String {
     let n = count.as_u64().unwrap_or(0);
+    if n == 0 {
+        return "0".to_string();
+    }
     let mut out = format!("{n} open");
     if include_ids {
         let ids: Vec<&str> = snapshot
