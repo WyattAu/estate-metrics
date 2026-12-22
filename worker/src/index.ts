@@ -28,6 +28,27 @@ export default {
       return json({ repos: results.map((r) => r.repo) });
     }
 
+    const h = path.match(/^\/repos\/([^/]+)\/history$/);
+    if (h) {
+      const repo = decodeURIComponent(h[1]);
+      const metric = url.searchParams.get("metric");
+      const stmt = metric
+        ? env.ESTATE_DB.prepare(
+            `select m.name as metric, m.value_num, m.value_text, s.commit_sha, s.collected_at
+             from metrics m join snapshots s on s.id = m.snapshot_id
+             join repos r on r.id = s.repo_id
+             where r.name = ?1 and m.name = ?2 order by s.collected_at`,
+          ).bind(repo, metric)
+        : env.ESTATE_DB.prepare(
+            `select s.commit_sha, s.collected_at,
+                    (select count(*) from metrics m where m.snapshot_id = s.id) as metrics
+             from snapshots s join repos r on r.id = s.repo_id
+             where r.name = ?1 order by s.collected_at`,
+          ).bind(repo);
+      const { results } = await stmt.all();
+      return json({ repo, metric: metric ?? null, history: results });
+    }
+
     const m = path.match(/^\/repos\/([^/]+)$/);
     if (m) {
       const repo = decodeURIComponent(m[1]);
