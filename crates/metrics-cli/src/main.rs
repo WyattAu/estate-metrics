@@ -219,7 +219,7 @@ fn main() {
                         .map(|(c, g)| (c.trim(), g.trim()))
                         .collect();
                     collectors::competitors::collect(
-                        &repo_s.split('/').next_back().unwrap_or(&repo_s),
+                        repo_s.split('/').next_back().unwrap_or(&repo_s),
                         &repo_s,
                         &set,
                         now.as_deref(),

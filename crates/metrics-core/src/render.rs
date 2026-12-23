@@ -104,7 +104,7 @@ pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
         "        width: 700".to_string(),
         "        height: 300".to_string(),
         "---".to_string(),
-        format!("xychart-beta"),
+        "xychart-beta".to_string(),
         format!("    title \"{metric}\""),
         "    x-axis [".to_string(),
     ];

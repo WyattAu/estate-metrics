@@ -174,7 +174,7 @@ pub fn collect(
             if name.is_empty() || m["unit"] == "text" {
                 continue;
             }
-            match fetch_history(api, &repo_name, name) {
+            match fetch_history(api, repo_name, name) {
                 Ok(points) if points.len() >= 2 => {
                     history.insert(
                         name.to_string(),
