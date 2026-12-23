@@ -114,7 +114,7 @@ pub fn collect(
     let code_env = code::collect(repo, at)?;
     let platform_env = platform::collect(repo, at)?;
     let competitors_env =
-        super::competitors::collect(slug.rsplit('/').next_back().unwrap_or(slug), &[], at)?;
+        super::competitors::collect(slug.split('/').next_back().unwrap_or(slug), competitors, at)?;
     let docs_env = docs::collect(repo, at);
     let git_env = git::collect(repo, at);
     let graph_env = graph::collect(repo, at)?;
@@ -143,7 +143,7 @@ pub fn collect(
         "families": {
             "cargo": cargo_env.clone(),
             "ci": ci_env.clone(),
-            "security": sec_env["data"].clone(),
+            "security": sec_env.clone(),
             "code": code_env.clone(),
             "platform": platform_env.clone(),
             "competitors": competitors_env["data"].clone(),
