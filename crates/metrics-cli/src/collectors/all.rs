@@ -7,7 +7,7 @@ use std::process::Command;
 use metrics_core::{envelope, Label, Metric, Unit};
 use serde_json::{json, Value};
 
-use super::{cargo, ci, code, docs, git, graph, security, size};
+use super::{cargo, ci, code, docs, git, graph, platform, security, size};
 
 fn git_commit(repo: &str) -> String {
     Command::new("git")
@@ -105,12 +105,16 @@ pub fn collect(
     runs: Option<Value>,
     audit: Option<Value>,
     artifacts: Option<&str>,
+    competitors: &[(&str, &str)],
     at: Option<&str>,
 ) -> Result<Value, String> {
     let cargo_env = cargo::collect(repo, crates, at)?;
     let ci_env = ci::collect_slug(slug, runs, at)?;
     let sec_env = security::collect_repo(repo, audit, at)?;
     let code_env = code::collect(repo, at)?;
+    let platform_env = platform::collect(repo, at)?;
+    let competitors_env =
+        super::competitors::collect(slug.rsplit('/').next_back().unwrap_or(slug), &[], at)?;
     let docs_env = docs::collect(repo, at);
     let git_env = git::collect(repo, at);
     let graph_env = graph::collect(repo, at)?;
@@ -120,6 +124,8 @@ pub fn collect(
         ("ci", &ci_env),
         ("security", &sec_env),
         ("code", &code_env),
+        ("platform", &platform_env),
+        ("competitors", &competitors_env),
         ("docs", &docs_env),
         ("git", &git_env),
         ("graph", &graph_env),
@@ -135,14 +141,16 @@ pub fn collect(
         "commit": git_commit(repo),
         "collected_at": metrics_core::now_iso(at),
         "families": {
-            "cargo": cargo_env["data"].clone(),
-            "ci": ci_env["data"].clone(),
+            "cargo": cargo_env.clone(),
+            "ci": ci_env.clone(),
             "security": sec_env["data"].clone(),
-            "code": code_env["data"].clone(),
-            "docs": docs_env["data"].clone(),
-            "git": git_env["data"].clone(),
-            "graph": graph_env["data"].clone(),
-            "size": size_env["data"].clone(),
+            "code": code_env.clone(),
+            "platform": platform_env.clone(),
+            "competitors": competitors_env["data"].clone(),
+            "docs": docs_env.clone(),
+            "git": git_env.clone(),
+            "graph": graph_env.clone(),
+            "size": size_env.clone(),
         },
         "metrics": metric_rows(&families),
     });
@@ -172,6 +180,7 @@ mod tests {
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../fixtures/artifacts"
             )),
+            &[("reqwest", "seanmonstar/reqwest")],
             Some("2026-12-21T12:00:00Z"),
         )
         .unwrap();

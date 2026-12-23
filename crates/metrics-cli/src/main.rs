@@ -46,6 +46,12 @@ enum Command {
         /// (default: <repo>/target/release).
         #[arg(long)]
         artifacts: Option<PathBuf>,
+        /// Competitor set as crate:github-slug pairs, comma-separated
+        /// (competitors family).
+        /// Competitor set as crate:github-slug pairs, comma-separated
+        /// (competitors family).
+        #[arg(long)]
+        competitors: Vec<String>,
         /// Output file; stdout when omitted.
         #[arg(short, long)]
         out: Option<PathBuf>,
@@ -70,9 +76,11 @@ enum Family {
     Cargo,
     Ci,
     Code,
+    Competitors,
     Docs,
     Git,
     Graph,
+    Platform,
     Size,
     Security,
     All,
@@ -172,12 +180,18 @@ fn main() {
             runs_file,
             audit_file,
             artifacts,
+            competitors,
             out,
         } => {
             let repo_s = repo.display().to_string();
             let crates = load(&crates_file);
             let runs = load(&runs_file);
             let audit = load(&audit_file);
+            let competitor_refs: Vec<(&str, &str)> = competitors
+                .iter()
+                .filter_map(|pair| pair.split_once(':'))
+                .map(|(c, g)| (c.trim(), g.trim()))
+                .collect();
             let result = match family {
                 Family::Cargo => collectors::cargo::collect(&repo_s, crates, now.as_deref()),
                 Family::Ci => slug
@@ -188,6 +202,19 @@ fn main() {
                     collectors::security::collect_repo(&repo_s, audit, now.as_deref())
                 }
                 Family::Code => collectors::code::collect(&repo_s, now.as_deref()),
+                Family::Platform => collectors::platform::collect(&repo_s, now.as_deref()),
+                Family::Competitors => {
+                    let set: Vec<(&str, &str)> = competitors
+                        .iter()
+                        .filter_map(|pair| pair.split_once(':'))
+                        .map(|(c, g)| (c.trim(), g.trim()))
+                        .collect();
+                    collectors::competitors::collect(
+                        repo_s.rsplit('/').next_back().unwrap_or(&repo_s),
+                        &set,
+                        now.as_deref(),
+                    )
+                }
                 Family::Docs => Ok(collectors::docs::collect(&repo_s, now.as_deref())),
                 Family::Git => Ok(collectors::git::collect(&repo_s, now.as_deref())),
                 Family::Graph => collectors::graph::collect(&repo_s, now.as_deref()),
@@ -213,6 +240,7 @@ fn main() {
                                 .as_ref()
                                 .map(|p| p.display().to_string())
                                 .as_deref(),
+                            &competitor_refs,
                             now.as_deref(),
                         )
                     }),

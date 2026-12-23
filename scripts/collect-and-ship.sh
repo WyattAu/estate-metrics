@@ -14,7 +14,10 @@ PILOTS=(fetch-kit civil-date tape-kit)
 
 cd "$(dirname "$0")/.."   # estate-metrics repo root
 
-if [ ! -x "$BIN" ]; then
+# Rebuild when any workspace source is newer than the binary.
+newest_src=$(find crates xtask Cargo.toml -name '*.rs' -newer "$BIN" -o \
+  -name 'Cargo.toml' -newer "$BIN" 2>/dev/null | head -1)
+if [ ! -x "$BIN" ] || [ -n "$newest_src" ]; then
   cargo build --release -p metrics-cli
 fi
 
