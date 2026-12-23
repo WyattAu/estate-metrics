@@ -47,6 +47,15 @@ bunx wrangler@3 d1 execute estate-metrics --remote --file "$tmp/ingest.sql" 2>&1
   | grep -E '"Total queries executed"|"success"' || true
 echo "shipped $(grep -c 'insert or ignore' "$tmp/ingest.sql") statement(s)"
 
+# Retention: raw snapshots older than 90 days are dropped (aggregates
+# keep their rows via latest_metric views on recent snapshots only).
+"${RETENTION_SQL:-true}" || true
+retention_sql="delete from metrics where snapshot_id in (select id from snapshots where collected_at < date('now', '-90 days'));
+delete from snapshots where collected_at < date('now', '-90 days');"
+echo "$retention_sql" > "$tmp/retention.sql"
+bunx wrangler@3 d1 execute estate-metrics --remote --file "$tmp/retention.sql" 2>&1 \
+  | grep -E '"Total queries executed"' | sed 's/^/retention: /' || true
+
 # Refresh the managed README block in each pilot repo with the snapshot
 # just collected. Pushes only with a repo lease (the fleet gate), and
 # only when the rendered block actually changed.
