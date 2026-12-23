@@ -40,6 +40,27 @@ export default {
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     if (path === "/health") return json({ status: "ok", timestamp: Date.now() });
 
+    if (path === "/metrics") {
+      // Prometheus exposition so the estate's VictoriaMetrics stack can
+      // scrape and graph warehouse values. Numeric metrics only; text
+      // values are already visible through /repos/<name>.
+      const { results } = await env.ESTATE_DB.prepare(
+        "select repo, metric, value_num, unit, label from latest_metric where value_num is not null order by repo, metric",
+      ).all();
+      const lines = [
+        "# HELP estate_metric Latest warehouse value per repo and metric.",
+        "# TYPE estate_metric gauge",
+      ];
+      for (const r of results) {
+        lines.push(
+          `estate_metric{repo="${r.repo}",metric="${r.metric}",unit="${r.unit}",label="${r.label}"} ${r.value_num}`,
+        );
+      }
+      return new Response(`${lines.join("\n")}\n`, {
+        headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8" },
+      });
+    }
+
     if (path === "/repos") {
       const { results } = await env.ESTATE_DB.prepare(
         "select distinct repo from latest_metric order by repo",
@@ -47,8 +68,7 @@ export default {
       return await etagged(request, { repos: results.map((r) => r.repo) });
     }
 
-    const h = path.match(/^\/repos\/([^/]+)\/history$/);
-    if (h) {
+    const h = path.match(/^\/repos\/([^/]+)\/history$/);    if (h) {
       const repo = decodeURIComponent(h[1]);
       const metric = url.searchParams.get("metric");
       const stmt = metric
