@@ -9,6 +9,30 @@ use serde_json::{json, Value};
 
 use super::{cargo, ci, code, docs, git, graph, platform, security, size};
 
+#[cfg(not(target_arch = "wasm32"))]
+fn fetch_history(api: &str, repo: &str, metric: &str) -> Result<Vec<(String, f64)>, String> {
+    let agent = ureq::AgentBuilder::new()
+        .user_agent("estate-metrics/0.1 (https://wyattau.com)")
+        .build();
+    let url = format!("{api}/repos/{repo}/history?metric={metric}");
+    let res = agent.get(&url).call().map_err(|e| format!("{url}: {e}"))?;
+    let body: Value = res.into_json().map_err(|e| format!("{url}: {e}"))?;
+    let mut points = Vec::new();
+    for h in body["history"].as_array().cloned().unwrap_or_default() {
+        if let Some(v) = h["value_num"].as_f64() {
+            if let Some(ts) = h["collected_at"].as_str() {
+                points.push((ts.to_string(), v));
+            }
+        }
+    }
+    Ok(points)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn fetch_history(_api: &str, _repo: &str, _metric: &str) -> Result<Vec<(String, f64)>, String> {
+    Err("history fetch not available on wasm".to_string())
+}
+
 fn git_commit(repo: &str) -> String {
     Command::new("git")
         .args(["-C", repo, "rev-parse", "--short", "HEAD"])
@@ -106,6 +130,7 @@ pub fn collect(
     audit: Option<Value>,
     artifacts: Option<&str>,
     competitors: &[(&str, &str)],
+    history_api: Option<&str>,
     at: Option<&str>,
 ) -> Result<Value, String> {
     let cargo_env = cargo::collect(repo, crates, at)?;
@@ -113,8 +138,12 @@ pub fn collect(
     let sec_env = security::collect_repo(repo, audit, at)?;
     let code_env = code::collect(repo, at)?;
     let platform_env = platform::collect(repo, at)?;
-    let competitors_env =
-        super::competitors::collect(slug.split('/').next_back().unwrap_or(slug), competitors, at)?;
+    let competitors_env = super::competitors::collect(
+        slug.split('/').next_back().unwrap_or(slug),
+        slug,
+        competitors,
+        at,
+    )?;
     let docs_env = docs::collect(repo, at);
     let git_env = git::collect(repo, at);
     let graph_env = graph::collect(repo, at)?;
@@ -135,18 +164,46 @@ pub fn collect(
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or(repo);
+    // Trend history per numeric metric (from the warehouse): the README
+    // block renders Mermaid charts from these series. Needs >= 3 points
+    // to be worth charting; the renderer enforces that.
+    let mut history = serde_json::Map::new();
+    if let Some(api) = history_api {
+        for m in &metric_rows(&families) {
+            let name = m["name"].as_str().unwrap_or("");
+            if name.is_empty() || m["unit"] == "text" {
+                continue;
+            }
+            match fetch_history(api, &repo_name, name) {
+                Ok(points) if points.len() >= 2 => {
+                    history.insert(
+                        name.to_string(),
+                        serde_json::to_value(
+                            points
+                                .iter()
+                                .map(|(ts, v)| json!({"ts": ts, "value": v}))
+                                .collect::<Vec<_>>(),
+                        )
+                        .unwrap_or_default(),
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
     let data = json!({
         "repo": repo_name,
         "repo_slug": slug,
         "commit": git_commit(repo),
         "collected_at": metrics_core::now_iso(at),
+        "history": history,
         "families": {
             "cargo": cargo_env.clone(),
             "ci": ci_env.clone(),
             "security": sec_env.clone(),
             "code": code_env.clone(),
             "platform": platform_env.clone(),
-            "competitors": competitors_env["data"].clone(),
+            "competitors": competitors_env.clone(),
             "docs": docs_env.clone(),
             "git": git_env.clone(),
             "graph": graph_env.clone(),
@@ -181,6 +238,7 @@ mod tests {
                 "/../../fixtures/artifacts"
             )),
             &[("reqwest", "seanmonstar/reqwest")],
+            None,
             Some("2026-12-21T12:00:00Z"),
         )
         .unwrap();

@@ -26,6 +26,11 @@ pub struct Snapshot {
     pub families: Value,
     #[serde(default)]
     pub metrics: Vec<Metric>,
+    /// Trend series per numeric metric, from the warehouse. Each entry:
+    /// [{"ts": ..., "value": ...}]. Charted when a metric has >= 3
+    /// points; a single point renders as a table row, never a chart.
+    #[serde(default)]
+    pub history: Value,
 }
 
 impl Snapshot {
@@ -84,6 +89,64 @@ fn advisory_value(snapshot: &Snapshot, count: &Value, include_ids: bool) -> Stri
 ///
 /// Publication policy is applied here, not by authors: open advisory
 /// ids are shown only when `include_ids` (private surfaces).
+/// Mermaid xychart-beta lines for one series; empty when < 3 points.
+pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
+    if points.len() < 3 {
+        return Vec::new();
+    }
+    let values: Vec<String> = points.iter().map(|(_, v)| format!("{v}")).collect();
+    let labels: Vec<String> = points.iter().map(|(ts, _)| ts.get(5..10).unwrap_or(ts).to_string()).collect();
+    let mut out = vec![
+        "```mermaid".to_string(),
+        "---".to_string(),
+        "config:".to_string(),
+        "    xyChart:".to_string(),
+        "        width: 700".to_string(),
+        "        height: 300".to_string(),
+        "---".to_string(),
+        format!("xychart-beta"),
+        format!("    title \"{metric}\""),
+        "    x-axis [".to_string(),
+    ];
+    for (i, l) in labels.iter().enumerate() {
+        let sep = if i + 1 < labels.len() { "," } else { "" };
+        out.push(format!("        \"{l}\"{sep}"));
+    }
+    out.push("    ]".to_string());
+    out.push("    y-axis 0 --> *".to_string());
+    out.push(format!("    line [{}]", values.join(", ")));
+    out.push("```".to_string());
+    out
+}
+
+/// Chart-worthy series from the snapshot history: numeric metrics with
+/// at least 3 points, most recent last. Limited to the first 2 charts
+/// to respect the block budget.
+fn chart_series(history: &Value) -> Vec<(String, Vec<(String, f64)>)> {
+    let mut out = Vec::new();
+    if let Some(obj) = history.as_object() {
+        for (name, points) in obj {
+            if let Some(arr) = points.as_array() {
+                let pts: Vec<(String, f64)> = arr
+                    .iter()
+                    .filter_map(|p| {
+                        Some((
+                            p["ts"].as_str()?.to_string(),
+                            p["value"].as_f64()?,
+                        ))
+                    })
+                    .collect();
+                if pts.len() >= 3 {
+                    out.push((name.clone(), pts));
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.truncate(2);
+    out
+}
+
 pub fn render_block(
     snapshot: &Snapshot,
     detail_url: Option<&str>,
@@ -120,6 +183,14 @@ pub fn render_block(
             snapshot.metrics.len() - shown,
             detail_url.unwrap_or("docs/estate-metrics/")
         ));
+    }
+
+    // Trend charts: one Mermaid xychart per chart-worthy series (>= 3
+    // points), capped at 2 to respect the block budget.
+    let series = chart_series(&snapshot.history);
+    for (name, pts) in &series {
+        lines.push(String::new());
+        lines.extend(mermaid_chart(name, pts));
     }
 
     // Platform compatibility table (facts from manifest + CI config).
@@ -297,6 +368,7 @@ mod tests {
             collected_at: "2026-12-21T12:00:00Z".into(),
             families,
             metrics,
+            history: json!({}),
         }
     }
 

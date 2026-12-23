@@ -12,6 +12,14 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/fast/cargo-target-estate-metrics}"
 BIN="$CARGO_TARGET_DIR/release/estate-metrics"
 PILOTS=(fetch-kit civil-date tape-kit)
 
+# Competitor sets: crate:github-slug pairs per pilot repo (the
+# ecosystem comparison table is rendered from this measured data).
+declare -A COMPETITORS=(
+  ["fetch-kit"]="reqwest:seanmonstar/reqwest,ureq:algesten/ureq,hyper:hyperium/hyper,isahc:sagebind/isahc"
+  ["civil-date"]="time:time-rs/time,chrono:chronotope/chrono"
+  ["tape-kit"]="serde_json:serde-rs/json"
+)
+
 cd "$(dirname "$0")/.."   # estate-metrics repo root
 
 # Rebuild when any workspace source is newer than the binary.
@@ -30,8 +38,13 @@ for repo in "${PILOTS[@]}"; do
     echo "skip (absent): $repo" >&2
     continue
   fi
+  comp_args=()
+  if [ -n "${COMPETITORS[$repo]:-}" ]; then
+    comp_args=(--competitors "${COMPETITORS[$repo]}")
+  fi
   "$BIN" collect all \
     --repo "$ESTATE/$repo" --slug "WyattAu/$repo" \
+    "${comp_args[@]}" \
     -o "$tmp/$repo.snapshot.json" || echo "collect failed: $repo" >&2
   [ -f "$tmp/$repo.snapshot.json" ] && "$BIN" ship --snapshot "$tmp/$repo.snapshot.json" >> "$tmp/ingest.sql"
 done

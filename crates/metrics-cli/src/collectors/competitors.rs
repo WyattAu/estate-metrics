@@ -11,6 +11,27 @@ use serde_json::{json, Value};
 
 const UA: &str = "estate-metrics/0.1 (https://wyattau.com)";
 
+/// Documented platform compatibility, from each project's public docs.
+/// Label: estimated (docs-sourced, not build-verified). Keys: gh slug.
+const COMPAT_DOCS: &[( &str, bool, bool)] = &[
+    // (gh slug, wasm support, no_std support)
+    ("seanmonstar/reqwest", true, false),   // wasm via js-fetch feature, limited
+    ("algesten/ureq", false, false),        // sync, std only
+    ("hyperium/hyper", false, false),       // tokio-bound
+    ("sagebind/isahc", false, false),       // libcurl bound
+    ("time-rs/time", false, false),
+    ("chronotope/chrono", false, false),
+    ("serde-rs/json", true, false),
+];
+
+fn compat_for(gh_slug: &str) -> (bool, bool) {
+    COMPAT_DOCS
+        .iter()
+        .find(|(slug, _, _)| *slug == gh_slug)
+        .map(|(_, wasm, nostd)| (*wasm, *nostd))
+        .unwrap_or((false, false))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn api(url: &str) -> Result<Value, String> {
     let agent = ureq::AgentBuilder::new().user_agent(UA).build();
@@ -65,11 +86,12 @@ fn direct_deps_from_manifest(_repo: &str, _branch: &str) -> Option<usize> {
 
 pub fn collect(
     self_crate: &str,
+    self_gh_slug: &str,
     competitors: &[(&str, &str)],
     at: Option<&str>,
 ) -> Result<Value, String> {
     let mut rows = Vec::new();
-    let mut own = vec![(self_crate.to_string(), self_crate.replace('-', "_"))];
+    let mut own = vec![(self_crate.to_string(), self_gh_slug.to_string())];
     own.extend(
         competitors
             .iter()
@@ -104,6 +126,9 @@ pub fn collect(
             }
             Err(e) => row["gh_error"] = json!(e.chars().take(120).collect::<String>()),
         }
+        let (wasm, nostd) = compat_for(gh_slug);
+        row["wasm_support"] = json!(wasm);
+        row["no_std_support"] = json!(nostd);
         rows.push(row);
     }
     let data = json!({
@@ -121,7 +146,14 @@ mod tests {
 
     #[test]
     fn empty_set_is_ok() {
-        let env = collect("fetch-kit", &[], Some("2026-12-21T12:00:00Z")).unwrap();
+        let env = collect(
+            "fetch-kit",
+            "WyattAu/fetch-kit",
+            &[],
+            Some("2026-12-21T12:00:00Z"),
+        )
+        .unwrap();
         assert_eq!(env["data"]["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(env["data"]["rows"][0]["github"], "WyattAu/fetch-kit");
     }
 }

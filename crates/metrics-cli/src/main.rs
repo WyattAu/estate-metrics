@@ -50,8 +50,16 @@ enum Command {
         /// (competitors family).
         /// Competitor set as crate:github-slug pairs, comma-separated
         /// (competitors family).
-        #[arg(long)]
+        #[arg(long, value_delimiter = ',')]
         competitors: Vec<String>,
+        /// Warehouse API base for trend-history embedding (default: the
+        /// estate-metrics worker). The snapshot embeds per-metric series
+        /// so README blocks can chart trends.
+        #[arg(
+            long,
+            default_value = "https://estate-metrics-worker.wyatt-au.workers.dev/api/estate"
+        )]
+        history_api: String,
         /// Output file; stdout when omitted.
         #[arg(short, long)]
         out: Option<PathBuf>,
@@ -181,6 +189,7 @@ fn main() {
             audit_file,
             artifacts,
             competitors,
+            history_api,
             out,
         } => {
             let repo_s = repo.display().to_string();
@@ -210,7 +219,8 @@ fn main() {
                         .map(|(c, g)| (c.trim(), g.trim()))
                         .collect();
                     collectors::competitors::collect(
-                        repo_s.rsplit('/').next_back().unwrap_or(&repo_s),
+                        &repo_s.split('/').next_back().unwrap_or(&repo_s),
+                        &repo_s,
                         &set,
                         now.as_deref(),
                     )
@@ -241,6 +251,7 @@ fn main() {
                                 .map(|p| p.display().to_string())
                                 .as_deref(),
                             &competitor_refs,
+                            Some(history_api.as_str()),
                             now.as_deref(),
                         )
                     }),

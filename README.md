@@ -35,6 +35,8 @@ Offline replay (tests, CI without network): pass `--crates-file`,
   construction error, not a runtime possibility.
 - Collectors degrade loudly: an upstream failure is `status: "error"`
   with the reason, never a silent zero.
+- Every metric family names a consumer (README block, gate, or site
+  view) before its collector is written (REQ-METRICS-CONSUMER).
 - The renderer owns only the managed block between the markers.
 
 ## Status
