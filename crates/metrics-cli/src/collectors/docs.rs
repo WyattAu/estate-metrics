@@ -104,6 +104,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unregistered_markdown_counted() {
+        let dir = std::env::temp_dir().join(format!("em-docs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("plain.md"), "# no front matter\n").unwrap();
+        std::fs::write(
+            dir.join("reg.md"),
+            "---\nid: X\nkind: adr\nstatus: draft\nversion: 1\n---\n\ntext\n",
+        )
+        .unwrap();
+        let s = scan(dir.to_str().unwrap());
+        assert_eq!(s.registered, 1);
+        assert_eq!(s.unregistered, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn fixture_tree_counts() {
         let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/repo_docs");
         let s = scan(repo);

@@ -220,6 +220,48 @@ mod tests {
     }
 
     #[test]
+    fn label_display_all_variants() {
+        assert_eq!(Label::Measured.to_string(), "measured");
+        assert_eq!(Label::Sampled.to_string(), "sampled");
+        assert_eq!(Label::BuildOnly.to_string(), "build-only");
+        assert_eq!(Label::Estimated.to_string(), "estimated");
+    }
+
+    #[test]
+    fn unit_display_all_variants() {
+        assert_eq!(Unit::Count.to_string(), "count");
+        assert_eq!(Unit::Ratio.to_string(), "ratio");
+        assert_eq!(Unit::Seconds.to_string(), "seconds");
+        assert_eq!(Unit::Millis.to_string(), "millis");
+        assert_eq!(Unit::Bytes.to_string(), "bytes");
+        assert_eq!(Unit::Text.to_string(), "text");
+    }
+
+    #[test]
+    fn empty_name_rejected() {
+        let err = Metric::new("", json!(1), Unit::Count, Label::Measured, "src");
+        assert_eq!(err, Err(MetricError::EmptyName));
+    }
+
+    #[test]
+    fn metric_serializes_with_provenance() {
+        let m = Metric::new(
+            "cargo.downloads",
+            json!(2558),
+            Unit::Count,
+            Label::Measured,
+            "https://crates.io",
+        )
+        .unwrap();
+        let j = serde_json::to_value(&m).unwrap();
+        assert_eq!(j["name"], "cargo.downloads");
+        assert_eq!(j["value"], 2558);
+        assert_eq!(j["unit"], "count");
+        assert_eq!(j["label"], "measured");
+        assert_eq!(j["source"], "https://crates.io");
+    }
+
+    #[test]
     fn label_kebab_case_roundtrip() {
         let m = Metric::new("x", json!(1), Unit::Count, Label::BuildOnly, "s").unwrap();
         let j = serde_json::to_value(&m).unwrap();

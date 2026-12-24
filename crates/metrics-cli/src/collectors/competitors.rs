@@ -164,6 +164,20 @@ mod tests {
     }
 
     #[test]
+    fn crates_io_and_gh_errors_recorded() {
+        // The API and gh stubs fail for wasm; the rows carry the errors.
+        let env = collect(
+            "nonexistent-crate-xyz",
+            "nonexistent/xyz",
+            &[("bad:slug", "bad/gh")],
+            Some("2026-12-22T12:00:00Z"),
+        )
+        .unwrap();
+        let rows = env["data"]["rows"].as_array().unwrap();
+        assert!(rows[0].get("error").is_some() || rows[0].get("gh_error").is_some());
+    }
+
+    #[test]
     fn empty_set_is_ok() {
         let env = collect(
             "fetch-kit",

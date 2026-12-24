@@ -66,6 +66,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn contributors_and_empty() {
+        assert_eq!(count_contributors("  1  solo <a@b>\n"), 1);
+        assert_eq!(count_contributors("\n\n"), 0);
+    }
+
+    #[test]
     fn activity_window() {
         let now = 1_767_000_000;
         let epochs = [now - 10 * 86_400, now - 200 * 86_400];
