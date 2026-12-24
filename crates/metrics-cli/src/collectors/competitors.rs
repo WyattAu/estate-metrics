@@ -13,12 +13,12 @@ const UA: &str = "estate-metrics/0.1 (https://wyattau.com)";
 
 /// Documented platform compatibility, from each project's public docs.
 /// Label: estimated (docs-sourced, not build-verified). Keys: gh slug.
-const COMPAT_DOCS: &[( &str, bool, bool)] = &[
+const COMPAT_DOCS: &[(&str, bool, bool)] = &[
     // (gh slug, wasm support, no_std support)
-    ("seanmonstar/reqwest", true, false),   // wasm via js-fetch feature, limited
-    ("algesten/ureq", false, false),        // sync, std only
-    ("hyperium/hyper", false, false),       // tokio-bound
-    ("sagebind/isahc", false, false),       // libcurl bound
+    ("seanmonstar/reqwest", true, false), // wasm via js-fetch feature, limited
+    ("algesten/ureq", false, false),      // sync, std only
+    ("hyperium/hyper", false, false),     // tokio-bound
+    ("sagebind/isahc", false, false),     // libcurl bound
     ("time-rs/time", false, false),
     ("chronotope/chrono", false, false),
     ("serde-rs/json", true, false),

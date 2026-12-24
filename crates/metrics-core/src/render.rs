@@ -95,7 +95,10 @@ pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
         return Vec::new();
     }
     let values: Vec<String> = points.iter().map(|(_, v)| format!("{v}")).collect();
-    let labels: Vec<String> = points.iter().map(|(ts, _)| ts.get(5..10).unwrap_or(ts).to_string()).collect();
+    let labels: Vec<String> = points
+        .iter()
+        .map(|(ts, _)| ts.get(5..10).unwrap_or(ts).to_string())
+        .collect();
     let mut out = vec![
         "```mermaid".to_string(),
         "---".to_string(),
@@ -113,7 +116,9 @@ pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
         out.push(format!("        \"{l}\"{sep}"));
     }
     out.push("    ]".to_string());
-    out.push("    y-axis 0 --> *".to_string());
+    let ymax = points.iter().map(|(_, v)| *v).fold(0.0f64, f64::max);
+    let ytop = (ymax * 1.15).ceil() as i64;
+    out.push(format!("    y-axis 0 --> {ytop}"));
     out.push(format!("    line [{}]", values.join(", ")));
     out.push("```".to_string());
     out
@@ -129,12 +134,7 @@ fn chart_series(history: &Value) -> Vec<(String, Vec<(String, f64)>)> {
             if let Some(arr) = points.as_array() {
                 let pts: Vec<(String, f64)> = arr
                     .iter()
-                    .filter_map(|p| {
-                        Some((
-                            p["ts"].as_str()?.to_string(),
-                            p["value"].as_f64()?,
-                        ))
-                    })
+                    .filter_map(|p| Some((p["ts"].as_str()?.to_string(), p["value"].as_f64()?)))
                     .collect();
                 if pts.len() >= 3 {
                     out.push((name.clone(), pts));
@@ -152,64 +152,26 @@ pub fn render_block(
     detail_url: Option<&str>,
     include_ids: bool,
 ) -> Result<Vec<String>, RenderError> {
-    let at = snapshot
-        .collected_at
-        .get(..10)
-        .unwrap_or(&snapshot.collected_at);
+    let at = snapshot.collected_at.get(..10).unwrap_or("");
     let mut lines = vec![BEGIN.to_string()];
     match detail_url {
         Some(url) => lines.push(format!("**Status** as of {at} - [live data]({url})")),
         None => lines.push(format!("**Status** as of {at}")),
     }
-    lines.push(String::new());
-        // Research-paper layout: two-column compact block with delta arrows.
-    // This REPLACES the flat metric table (no duplicate listing); charts
-    // and the collapsible ecosystem detail follow full-width.
+
+    // Two-column paper layout: metrics with delta arrows + platform compat.
     let paper = render_paper_inner(snapshot, detail_url);
     lines.extend(paper);
-    lines.push(String::new());
 
-// Platform compatibility table (facts from manifest + CI config).
-    if let Some(compat) = snapshot
-        .families
-        .get("platform")
-        .and_then(|p| p.get("data"))
-    {
-        if compat.get("status").and_then(|s| s.as_str()) == Some("ok") {
-            lines.push(String::new());
-            lines.push("## Platform compatibility".to_string());
-            lines.push(String::new());
-            lines.push("| Dimension | Value |".to_string());
-            lines.push("|---|---|".to_string());
-            let msrv = compat["msrv"].as_str().unwrap_or("n/a");
-            lines.push(format!("| MSRV | {msrv} |"));
-            lines.push(format!(
-                "| Edition | {} |",
-                compat["edition"].as_str().unwrap_or("n/a")
-            ));
-            lines.push(format!(
-                "| no_std | {} |",
-                compat["no_std"].as_bool().unwrap_or(false)
-            ));
-            lines.push(format!(
-                "| wasm target tested in CI | {} |",
-                compat["wasm_ci_tested"].as_bool().unwrap_or(false)
-            ));
-            lines.push(format!(
-                "| crate type | {} |",
-                compat["crate_type"]
-                    .as_array()
-                    .map(|a| a
-                        .iter()
-                        .filter_map(|v| v.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", "))
-                    .unwrap_or_else(|| "lib".to_string())
-            ));
-        }
+    // Trend charts: one Mermaid xychart per series with >= 3 points,
+    // capped at 2 to respect the block budget.
+    for (name, pts) in chart_series(&snapshot.history) {
+        lines.push(String::new());
+        lines.extend(mermaid_chart(name.as_str(), &pts[..]));
     }
 
-    // Competitor ecosystem table: measured public facts, no ranking.
+    // Collapsible ecosystem comparison: measured facts, ids on private
+    // surfaces only.
     if let Some(comp) = snapshot
         .families
         .get("competitors")
@@ -217,21 +179,30 @@ pub fn render_block(
     {
         if let Some(rows) = comp["rows"].as_array() {
             lines.push(String::new());
-            lines.push("## Ecosystem comparison (measured)".to_string());
+            lines.push("<details>".to_string());
+            lines.push("<summary><b>Ecosystem comparison</b> (measured)</summary>".to_string());
             lines.push(String::new());
             lines.push(
-                "| Crate | Version | Downloads | Stars | Open issues | MSRV | Direct deps |"
+                "| Crate | Version | Downloads | Stars | Issues | MSRV | Deps | wasm | no_std |"
                     .to_string(),
             );
-            lines.push("|---|---|---|---|---|---|---|".to_string());
+            lines.push("|---|---|---|---|---|---|---|---|---|".to_string());
             for r in rows {
                 let name = r["crate"].as_str().unwrap_or("?");
                 let dl = r["downloads"]
                     .as_u64()
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| r["error"].as_str().unwrap_or("n/a").to_string());
+                let wasm = r["wasm_support"]
+                    .as_bool()
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| "n/a".into());
+                let nostd = r["no_std_support"]
+                    .as_bool()
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| "n/a".into());
                 lines.push(format!(
-                    "| {name} | {} | {} | {} | {} | {} | {} |",
+                    "| {name} | {} | {} | {} | {} | {} | {} | {wasm} | {nostd} |",
                     r["version"].as_str().unwrap_or("n/a"),
                     dl,
                     r["stars"]
@@ -249,15 +220,13 @@ pub fn render_block(
                         .unwrap_or_else(|| "n/a".into()),
                 ));
             }
-            lines.push(String::new());
-            lines.push(format!(
-                "*Measured from crates.io and GitHub APIs on {}. Sources in the snapshot.*",
-                snapshot.collected_at.get(..10).unwrap_or("")
-            ));
+            lines.push("</details>".to_string());
         }
     }
 
-    lines.push(String::new());
+    if let Some(url) = detail_url {
+        lines.push(format!("<sub>live data: <a href=\"{url}\">{url}</a></sub>",));
+    }
     lines.push(END.to_string());
     if lines.len() > BUDGET {
         return Err(RenderError::BudgetExceeded(lines.len()));
@@ -284,7 +253,9 @@ fn delta_arrow(series: &[(String, f64)]) -> String {
 
 /// Escape cell text for the GitHub-safe HTML tables.
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// Research-paper-style compact layout, GitHub-safe: an outer table with
@@ -319,14 +290,16 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
             .and_then(|h| h.as_array())
             .map(|a| {
                 a.iter()
-                    .filter_map(|p| {
-                        Some((p["ts"].as_str()?.to_string(), p["value"].as_f64()?))
-                    })
+                    .filter_map(|p| Some((p["ts"].as_str()?.to_string(), p["value"].as_f64()?)))
                     .collect::<Vec<(String, f64)>>()
             })
             .unwrap_or_default();
         let arrow = delta_arrow(&series);
-        let delta_cell = if arrow.is_empty() { String::new() } else { format!("<sub>{arrow}</sub>") };
+        let delta_cell = if arrow.is_empty() {
+            String::new()
+        } else {
+            format!("<sub>{arrow}</sub>")
+        };
         left.push(format!(
             "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
             esc(&short),
@@ -343,7 +316,10 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
     left.push("</table>".to_string());
 
     // Right cell: platform compatibility.
-    let compat = snapshot.families.get("platform").and_then(|p| p.get("data"));
+    let compat = snapshot
+        .families
+        .get("platform")
+        .and_then(|p| p.get("data"));
     let mut right = vec!["<b>Platform</b>".to_string(), "<table>".to_string()];
     if let Some(c) = compat {
         if c.get("status").and_then(|s| s.as_str()) == Some("ok") {
@@ -352,11 +328,19 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
                 ("edition", c["edition"].as_str().unwrap_or("n/a")),
                 (
                     "no_std",
-                    if c["no_std"].as_bool().unwrap_or(false) { "yes" } else { "no" },
+                    if c["no_std"].as_bool().unwrap_or(false) {
+                        "yes"
+                    } else {
+                        "no"
+                    },
                 ),
                 (
                     "wasm in CI",
-                    if c["wasm_ci_tested"].as_bool().unwrap_or(false) { "yes" } else { "no" },
+                    if c["wasm_ci_tested"].as_bool().unwrap_or(false) {
+                        "yes"
+                    } else {
+                        "no"
+                    },
                 ),
             ] {
                 right.push(format!("<tr><td>{k}</td><td>{}</td></tr>", esc(v)));
@@ -375,26 +359,51 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
     lines.push("</tr></table>".to_string());
 
     // Ecosystem comparison: collapsible, full table.
-    if let Some(comp) = snapshot.families.get("competitors").and_then(|p| p.get("data")) {
+    if let Some(comp) = snapshot
+        .families
+        .get("competitors")
+        .and_then(|p| p.get("data"))
+    {
         if let Some(rows) = comp["rows"].as_array() {
             lines.push("<details>".to_string());
             lines.push("<summary><b>Ecosystem comparison</b> (measured)</summary>".to_string());
             lines.push(String::new());
-            lines.push("| Crate | Version | Downloads | Stars | Issues | MSRV | Deps | wasm | no_std |".to_string());
+            lines.push(
+                "| Crate | Version | Downloads | Stars | Issues | MSRV | Deps | wasm | no_std |"
+                    .to_string(),
+            );
             lines.push("|---|---|---|---|---|---|---|---|---|".to_string());
             for r in rows {
                 let name = r["crate"].as_str().unwrap_or("?");
-                let dl = r["downloads"].as_u64().map(|v| v.to_string()).unwrap_or_else(|| r["error"].as_str().unwrap_or("n/a").to_string());
-                let wasm = r["wasm_support"].as_bool().map(|b| b.to_string()).unwrap_or_else(|| "n/a".into());
-                let nostd = r["no_std_support"].as_bool().map(|b| b.to_string()).unwrap_or_else(|| "n/a".into());
+                let dl = r["downloads"]
+                    .as_u64()
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| r["error"].as_str().unwrap_or("n/a").to_string());
+                let wasm = r["wasm_support"]
+                    .as_bool()
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| "n/a".into());
+                let nostd = r["no_std_support"]
+                    .as_bool()
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| "n/a".into());
                 lines.push(format!(
                     "| {name} | {} | {} | {} | {} | {} | {} | {wasm} | {nostd} |",
                     r["version"].as_str().unwrap_or("n/a"),
                     dl,
-                    r["stars"].as_u64().map(|v| v.to_string()).unwrap_or_else(|| "n/a".into()),
-                    r["open_issues"].as_u64().map(|v| v.to_string()).unwrap_or_else(|| "n/a".into()),
+                    r["stars"]
+                        .as_u64()
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "n/a".into()),
+                    r["open_issues"]
+                        .as_u64()
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "n/a".into()),
                     r["msrv"].as_str().unwrap_or("n/a"),
-                    r["direct_deps"].as_u64().map(|v| v.to_string()).unwrap_or_else(|| "n/a".into()),
+                    r["direct_deps"]
+                        .as_u64()
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "n/a".into()),
                 ));
             }
             lines.push("</details>".to_string());
@@ -486,7 +495,12 @@ mod tests {
             collected_at: "2026-12-21T12:00:00Z".into(),
             families,
             metrics,
-            history: json!({}),
+            history: json!({"ci.pass_rate.30d": [
+                {"ts": "2026-12-18", "value": 1.0},
+                {"ts": "2026-12-19", "value": 0.88},
+                {"ts": "2026-12-20", "value": 1.0},
+                {"ts": "2026-12-21", "value": 0.75}
+            ]}),
         }
     }
 
