@@ -4,8 +4,8 @@
 //! severity, rule id, and location. A pass is independent; the pipeline
 //! runs all of them and reports everything (not fail-fast).
 
-use std::fmt;
 use serde_json::Value;
+use std::fmt;
 
 #[cfg(test)]
 use serde_json::json;
@@ -47,8 +47,12 @@ pub const END: &str = "<!-- estate-metrics managed: end -->";
 /// Extract the managed block from a README, if present.
 pub fn extract_block(readme: &str) -> Option<(usize, Vec<&str>)> {
     let lines: Vec<&str> = readme.lines().collect();
-    let begin = lines.iter().position(|l| l.contains("estate-metrics managed: begin"))?;
-    let end = lines.iter().position(|l| l.contains("estate-metrics managed: end"))?;
+    let begin = lines
+        .iter()
+        .position(|l| l.contains("estate-metrics managed: begin"))?;
+    let end = lines
+        .iter()
+        .position(|l| l.contains("estate-metrics managed: end"))?;
     if begin >= end {
         return None;
     }
@@ -124,10 +128,7 @@ pub fn check_tables(block_lines: &[&str]) -> Vec<Finding> {
                     out.push(Finding {
                         severity: Severity::Error,
                         rule: "EM003",
-                        message: format!(
-                            "table row {} has {} columns, expected {}",
-                            row, n, cols
-                        ),
+                        message: format!("table row {} has {} columns, expected {}", row, n, cols),
                     });
                 }
             }
@@ -193,7 +194,10 @@ pub fn check_mermaid(block_lines: &[&str]) -> Vec<Finding> {
             out.push(Finding {
                 severity: Severity::Error,
                 rule: "EM005",
-                message: format!("line {}: frontmatter config inside mermaid block is unsupported", i + 1),
+                message: format!(
+                    "line {}: frontmatter config inside mermaid block is unsupported",
+                    i + 1
+                ),
             });
         }
     }
@@ -282,16 +286,16 @@ pub fn check_snapshot(snapshot: &Value) -> Vec<Finding> {
             });
         }
         // Chronological ordering.
-        let ts_list: Vec<&str> = pts
-            .iter()
-            .filter_map(|p| p["ts"].as_str())
-            .collect();
+        let ts_list: Vec<&str> = pts.iter().filter_map(|p| p["ts"].as_str()).collect();
         for pair in ts_list.windows(2) {
             if pair[0] > pair[1] {
                 out.push(Finding {
                     severity: Severity::Error,
                     rule: "EM013",
-                    message: format!("metric {name}: history not chronological ({} > {})", pair[0], pair[1]),
+                    message: format!(
+                        "metric {name}: history not chronological ({} > {})",
+                        pair[0], pair[1]
+                    ),
                 });
             }
         }
@@ -375,11 +379,7 @@ mod tests {
 
     #[test]
     fn table_column_mismatch_detected() {
-        let lines = vec![
-            "| a | b |",
-            "|---|---|",
-            "| 1 | 2 | 3 |",
-        ];
+        let lines = vec!["| a | b |", "|---|---|", "| 1 | 2 | 3 |"];
         let findings = check_tables(&lines);
         assert_eq!(findings.len(), 1);
     }
