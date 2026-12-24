@@ -237,7 +237,7 @@ fn esc(s: &str) -> String {
 /// two cells (metrics + platform compat), delta arrows from history,
 /// collapsible ecosystem detail. Charts stay full-width below (Mermaid
 /// does not render inside HTML cells).
-fn render_paper_inner(
+pub(crate) fn render_paper_inner(
     snapshot: &Snapshot,
     detail_url: Option<&str>,
     include_ids: bool,

@@ -3,10 +3,10 @@
 //! Exit codes: 0 success; 1 drift or invalid input; 2 upstream failure
 //! (an error envelope is still written).
 
-mod collectors;
-mod output;
-mod ship;
-mod upstream;
+pub(crate) mod collectors;
+pub(crate) mod output;
+pub(crate) mod ship;
+pub(crate) mod upstream;
 
 use std::path::PathBuf;
 

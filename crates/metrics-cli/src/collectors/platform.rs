@@ -84,6 +84,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn no_std_scan_and_ci_facts() {
+        let dir = std::env::temp_dir().join(format!("em-plat-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"p\"\nversion = \"0.1.0\"\n").unwrap();
+        std::fs::write(dir.join("src/lib.rs"), "#![no_std]\n").unwrap();
+        let env = collect(dir.to_str().unwrap(), Some("2026-12-22T12:00:00Z")).unwrap();
+        assert_eq!(env["data"]["no_std"], true);
+        assert_eq!(env["data"]["wasm_ci_tested"], false);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn fixture_manifest_facts() {
         let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/repo");
         let env = collect(repo, Some("2026-12-21T12:00:00Z")).unwrap();

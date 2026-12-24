@@ -151,6 +151,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn api_failure_recorded_in_row() {
+        let env = collect("x", "o/x", &[("reqwest", "seanmonstar/reqwest")], Some("2026-12-22T12:00:00Z")).unwrap();
+        let rows = env["data"]["rows"].as_array().unwrap();
+        assert!(rows[0].get("error").is_some() || rows[0].get("gh_error").is_some());
+    }
+
+    #[test]
     fn empty_set_is_ok() {
         let env = collect(
             "fetch-kit",
