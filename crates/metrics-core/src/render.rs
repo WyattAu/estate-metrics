@@ -64,27 +64,6 @@ impl std::fmt::Display for RenderError {
 
 impl std::error::Error for RenderError {}
 
-fn advisory_value(snapshot: &Snapshot, count: &Value, include_ids: bool) -> String {
-    let n = count.as_u64().unwrap_or(0);
-    if n == 0 {
-        return "0".to_string();
-    }
-    let mut out = format!("{n} open");
-    if include_ids {
-        let ids: Vec<&str> = snapshot
-            .advisories()
-            .iter()
-            .filter_map(|a| a["id"].as_str())
-            .collect();
-        if !ids.is_empty() {
-            out.push_str(&format!(" ({})", ids.join(", ")));
-        }
-    } else {
-        out.push_str(" (details after fix)");
-    }
-    out
-}
-
 /// Render the managed block lines for a snapshot.
 ///
 /// Publication policy is applied here, not by authors: open advisory
@@ -94,7 +73,6 @@ pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
     if points.len() < 3 {
         return Vec::new();
     }
-    let values: Vec<String> = points.iter().map(|(_, v)| format!("{v}")).collect();
     // Deduplicate consecutive identical labels: repeated x-axis entries
     // break Mermaid's parser.
     let mut labels: Vec<String> = Vec::new();
@@ -104,23 +82,20 @@ pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
             labels.push(l);
         }
     }
-    let mut out = vec![
+    let ymax = points.iter().map(|(_, v)| *v).fold(0.0f64, f64::max);
+    let ytop = (ymax * 1.15).ceil() as i64;
+    let values: Vec<String> = points.iter().map(|(_, v)| format!("{v}")).collect();
+    // Single-line arrays: Mermaid's xychart parser rejects multi-line
+    // arrays ("got NEWLINE").
+    vec![
         "```mermaid".to_string(),
         "xychart-beta".to_string(),
         format!("    title \"{metric}\""),
-        "    x-axis [".to_string(),
-    ];
-    for (i, l) in labels.iter().enumerate() {
-        let sep = if i + 1 < labels.len() { "," } else { "" };
-        out.push(format!("        \"{l}\"{sep}"));
-    }
-    out.push("    ]".to_string());
-    let ymax = points.iter().map(|(_, v)| *v).fold(0.0f64, f64::max);
-    let ytop = (ymax * 1.15).ceil() as i64;
-    out.push(format!("    y-axis 0 --> {ytop}"));
-    out.push(format!("    line [{}]", values.join(", ")));
-    out.push("```".to_string());
-    out
+        format!("    x-axis [{}]", labels.join(", ")),
+        format!("    y-axis 0 --> {ytop}"),
+        format!("    line [{}]", values.join(", ")),
+        "```".to_string(),
+    ]
 }
 
 /// Chart-worthy series from the snapshot history: numeric metrics with
@@ -159,7 +134,7 @@ pub fn render_block(
     }
 
     // Two-column paper layout: metrics with delta arrows + platform compat.
-    let paper = render_paper_inner(snapshot, detail_url);
+    let paper = render_paper_inner(snapshot, detail_url, include_ids);
     lines.extend(paper);
 
     // Trend charts: one Mermaid xychart per series with >= 3 points,
@@ -180,6 +155,7 @@ pub fn render_block(
             lines.push(String::new());
             lines.push("<details>".to_string());
             lines.push("<summary><b>Ecosystem comparison</b> (measured)</summary>".to_string());
+            lines.push(String::new());
             lines.push(String::new());
             lines.push(
                 "| Crate | Version | Downloads | Stars | Issues | MSRV | Deps | wasm | no_std |"
@@ -261,15 +237,12 @@ fn esc(s: &str) -> String {
 /// two cells (metrics + platform compat), delta arrows from history,
 /// collapsible ecosystem detail. Charts stay full-width below (Mermaid
 /// does not render inside HTML cells).
-fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<String> {
-    let at = snapshot.collected_at.get(..10).unwrap_or("");
+fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>, include_ids: bool) -> Vec<String> {
     let mut lines = Vec::new();
 
     // Left cell: status metrics, compact names (family prefix stripped),
     // delta arrows from history.
-    let mut left = vec![
-        "<b>Status</b>".to_string(),
-        format!("<sub>as of {at}</sub>"),
+        let mut left = vec![
         "<table>".to_string(),
         "<tr><th>metric</th><th>value</th><th>Δ</th></tr>".to_string(),
     ];
@@ -278,10 +251,13 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
     let hidden = snapshot.metrics.len() - shown.len();
     for m in &shown {
         let segs: Vec<&str> = m.name.split('.').collect();
-        let short = if segs.len() >= 2 {
-            segs[segs.len() - 2..].join(".")
-        } else {
-            m.name.clone()
+        let short = match segs.as_slice() {
+            ["cargo", "downloads"] => "downloads".to_string(),
+            ["cargo", rest] => rest.to_string(),
+            ["ci", rest] => format!("CI {rest}"),
+            ["security", rest] => format!("advisories {rest}"),
+            ["workspace", rest] => rest.to_string(),
+            _ => m.name.clone(),
         };
         let series = snapshot
             .history
@@ -299,10 +275,29 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
         } else {
             format!("<sub>{arrow}</sub>")
         };
+        // Private surfaces: advisory ids visible in the value cell.
+        let mut value_display = esc(&m.display_value());
+        if include_ids && m.name == "security.advisories.open" {
+            let ids: Vec<String> = snapshot
+                .families
+                .get("security")
+                .and_then(|f| f.get("data"))
+                .and_then(|d| d["advisories"].as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x["id"].as_str())
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !ids.is_empty() {
+                value_display = format!("{} ({})", value_display, ids.join(", "));
+            }
+        }
         left.push(format!(
             "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
             esc(&short),
-            esc(&m.display_value()),
+            value_display,
             delta_cell
         ));
     }
@@ -366,6 +361,7 @@ fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>) -> Vec<Stri
         if let Some(rows) = comp["rows"].as_array() {
             lines.push("<details>".to_string());
             lines.push("<summary><b>Ecosystem comparison</b> (measured)</summary>".to_string());
+            lines.push(String::new());
             lines.push(String::new());
             lines.push(
                 "| Crate | Version | Downloads | Stars | Issues | MSRV | Deps | wasm | no_std |"

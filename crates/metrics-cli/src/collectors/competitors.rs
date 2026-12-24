@@ -80,6 +80,11 @@ fn gh_repo(_slug: &str) -> Result<Value, String> {
 }
 
 #[cfg(target_arch = "wasm32")]
+fn api(_url: &str) -> Result<Value, String> {
+    Err("crates.io API not available on wasm".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
 fn direct_deps_from_manifest(_repo: &str, _branch: &str) -> Option<usize> {
     None
 }
@@ -90,13 +95,14 @@ pub fn collect(
     competitors: &[(&str, &str)],
     at: Option<&str>,
 ) -> Result<Value, String> {
-    let mut rows = Vec::new();
+    let mut rows: Vec<Value> = Vec::new();
     let mut own = vec![(self_crate.to_string(), self_gh_slug.to_string())];
     own.extend(
         competitors
             .iter()
             .map(|(c, g)| (c.to_string(), g.to_string())),
     );
+    #[cfg(not(target_arch = "wasm32"))]
     for (crate_name, gh_slug) in &own {
         let mut row = json!({"crate": crate_name, "github": gh_slug});
         let branches = ["main", "master"];

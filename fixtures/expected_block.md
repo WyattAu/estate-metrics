@@ -2,13 +2,11 @@
 **Status** as of 2026-12-21 - [live data](https://estate.wyattau.com/r/fetch-kit)
 <table><tr>
 <td valign="top">
-<b>Status</b>
-<sub>as of 2026-12-21</sub>
 <table>
 <tr><th>metric</th><th>value</th><th>Δ</th></tr>
-<tr><td>pass_rate.30d</td><td>75.0 %</td><td><sub>↓</sub></td></tr>
-<tr><td>version.published</td><td>0.3.1</td><td></td></tr>
-<tr><td>advisories.open</td><td>1</td><td></td></tr>
+<tr><td>ci.pass_rate.30d</td><td>75.0 %</td><td><sub>↓</sub></td></tr>
+<tr><td>cargo.version.published</td><td>0.3.1</td><td></td></tr>
+<tr><td>security.advisories.open</td><td>1</td><td></td></tr>
 </table>
 </td>
 <td valign="top">
@@ -22,12 +20,7 @@
 ```mermaid
 xychart-beta
     title "ci.pass_rate.30d"
-    x-axis [
-        "12-18",
-        "12-19",
-        "12-20",
-        "12-21"
-    ]
+    x-axis [12-18, 12-19, 12-20, 12-21]
     y-axis 0 --> 2
     line [1, 0.88, 1, 0.75]
 ```
