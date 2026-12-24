@@ -5,6 +5,7 @@
 //! metric without provenance is unrepresentable, by construction.
 
 pub mod envelope;
+pub mod lint;
 pub mod metric;
 pub mod readme;
 pub mod render;
