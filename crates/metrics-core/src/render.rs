@@ -237,12 +237,16 @@ fn esc(s: &str) -> String {
 /// two cells (metrics + platform compat), delta arrows from history,
 /// collapsible ecosystem detail. Charts stay full-width below (Mermaid
 /// does not render inside HTML cells).
-fn render_paper_inner(snapshot: &Snapshot, detail_url: Option<&str>, include_ids: bool) -> Vec<String> {
+fn render_paper_inner(
+    snapshot: &Snapshot,
+    detail_url: Option<&str>,
+    include_ids: bool,
+) -> Vec<String> {
     let mut lines = Vec::new();
 
     // Left cell: status metrics, compact names (family prefix stripped),
     // delta arrows from history.
-        let mut left = vec![
+    let mut left = vec![
         "<table>".to_string(),
         "<tr><th>metric</th><th>value</th><th>Δ</th></tr>".to_string(),
     ];
