@@ -20,12 +20,6 @@
 <sub>live data: <a href="https://estate.wyattau.com/r/fetch-kit">https://estate.wyattau.com/r/fetch-kit</a></sub>
 
 ```mermaid
----
-config:
-    xyChart:
-        width: 700
-        height: 300
----
 xychart-beta
     title "ci.pass_rate.30d"
     x-axis [

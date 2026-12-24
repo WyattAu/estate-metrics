@@ -95,18 +95,17 @@ pub fn mermaid_chart(metric: &str, points: &[(String, f64)]) -> Vec<String> {
         return Vec::new();
     }
     let values: Vec<String> = points.iter().map(|(_, v)| format!("{v}")).collect();
-    let labels: Vec<String> = points
-        .iter()
-        .map(|(ts, _)| ts.get(5..10).unwrap_or(ts).to_string())
-        .collect();
+    // Deduplicate consecutive identical labels: repeated x-axis entries
+    // break Mermaid's parser.
+    let mut labels: Vec<String> = Vec::new();
+    for (ts, _) in points {
+        let l = ts.get(5..10).unwrap_or(ts).to_string();
+        if labels.last().map(|prev| prev != &l).unwrap_or(true) {
+            labels.push(l);
+        }
+    }
     let mut out = vec![
         "```mermaid".to_string(),
-        "---".to_string(),
-        "config:".to_string(),
-        "    xyChart:".to_string(),
-        "        width: 700".to_string(),
-        "        height: 300".to_string(),
-        "---".to_string(),
         "xychart-beta".to_string(),
         format!("    title \"{metric}\""),
         "    x-axis [".to_string(),
