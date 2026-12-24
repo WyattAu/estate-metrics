@@ -73,7 +73,11 @@ mod tests {
     fn duplicate_versions_detected() {
         let dir = std::env::temp_dir().join(format!("em-graph-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"g\"\nversion = \"0.1.0\"\n").unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"g\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
         std::fs::write(
             dir.join("Cargo.lock"),
             "version = 3\n\n[[package]]\nname = \"itoa\"\nversion = \"0.4.8\"\n\n[[package]]\nname = \"itoa\"\nversion = \"1.0.15\"\n",
