@@ -84,6 +84,10 @@
     "families": {
       "default": null
     },
+    "history": {
+      "default": null,
+      "description": "Trend series per numeric metric, from the warehouse. Each entry: [{\"ts\": ..., \"value\": ...}]. Charted when a metric has >= 3 points; a single point renders as a table row, never a chart."
+    },
     "metrics": {
       "default": [],
       "items": {
