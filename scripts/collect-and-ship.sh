@@ -86,6 +86,18 @@ for repo in "${PILOTS[@]}"; do
   dir="$ESTATE/$repo"
   snap="$tmp/$repo.snapshot.json"
   [ -d "$dir" ] && [ -f "$snap" ] || continue
+
+  # Only touch checkouts sitting on the repo's default branch. Feature and
+  # study branches stay untouched: rendering into them pollutes working
+  # trees and commits blocks onto the wrong line of history (seen on
+  # analytics-kit's study branch and sql-kit's q1-plan).
+  default_branch="$(git -C "$dir" remote show origin 2>/dev/null | sed -n 's/.*HEAD branch: //p')"
+  current_branch="$(git -C "$dir" branch --show-current)"
+  if [ -z "$default_branch" ] || [ "$current_branch" != "$default_branch" ]; then
+    echo "readme $repo: skipped (on '$current_branch', default '$default_branch')" >&2
+    continue
+  fi
+
   mkdir -p "$dir/.estate/metrics"
   cp "$snap" "$dir/.estate/metrics/snapshot.json"
   "$BIN" render readme "$dir/README.md" --snapshot "$dir/.estate/metrics/snapshot.json" >/dev/null 2>&1
@@ -99,9 +111,10 @@ for repo in "${PILOTS[@]}"; do
   fi
   git -C "$dir" add README.md .estate
   git -C "$dir" commit -q -m "docs: estate-metrics block refresh (automated)"
-  if git -C "$dir" push -q origin main 2>/dev/null; then
+  git -C "$dir" pull --rebase --autostash -q origin "$default_branch" 2>/dev/null || true
+  if git -C "$dir" push -q origin "$default_branch" 2>/dev/null; then
     echo "readme $repo: refreshed and pushed"
   else
-    echo "readme $repo: push failed (see above), commit kept locally" >&2
+    echo "readme $repo: push failed, commit kept locally" >&2
   fi
 done
