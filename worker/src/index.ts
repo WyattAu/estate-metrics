@@ -7,10 +7,21 @@ export interface Env {
   ESTATE_DB: D1Database;
 }
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+};
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", "X-Api-Version": "1" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Api-Version": "1",
+      ...SECURITY_HEADERS,
+    },
   });
 
 const sha1 = async (s: string) => {

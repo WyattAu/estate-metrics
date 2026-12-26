@@ -58,7 +58,12 @@ export CLOUDFLARE_API_TOKEN=$(cat "$KEYDIR/cloudflare-wyattau-com")
 export CLOUDFLARE_ACCOUNT_ID=26966ba2f4b3a12cb750cd615c8d0bcf
 bunx wrangler@3 d1 execute estate-metrics --remote --file "$tmp/ingest.sql" 2>&1 \
   | grep -E '"Total queries executed"|"success"' || true
-echo "shipped $(grep -c 'insert or ignore' "$tmp/ingest.sql") statement(s)"
+shipped=$(grep -c 'insert or ignore' "$tmp/ingest.sql")
+echo "shipped $shipped statement(s)"
+
+# Pipeline self-monitoring: record the ingest result in D1.
+log_sql="insert into ingest_log (ran_at, repos_collected, statements, success) values (datetime('now'), ${#PILOTS[@]}, $shipped, 1);"
+bunx wrangler@3 d1 execute estate-metrics --remote --command "$log_sql" 2>&1 | grep -E '"success"' | head -1
 
 # Retention: raw snapshots older than 90 days are dropped (aggregates
 # keep their rows via latest_metric views on recent snapshots only).
