@@ -83,8 +83,11 @@ fn bench_slug(rel: &Path) -> String {
 }
 
 /// Walk `target/criterion`, returning percentiles per benchmark from the
-/// newest baseline found for each bench directory. Unknown or unreadable
-/// entries are skipped silently (the fact of no data is the envelope).
+/// newest baseline found for each bench directory. When no criterion
+/// output exists, fall back to `<repo>/.estate/bench/summary.json`
+/// (committed by CI bench jobs so the daily ingest sees bench data
+/// without a local build). Unknown or unreadable entries are skipped
+/// silently (the fact of no data is the envelope).
 pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
     let criterion = Path::new(repo).join("target").join("criterion");
     let mut benches: Vec<BenchPercentiles> = Vec::new();
@@ -111,14 +114,42 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
         }
     }
 
+    // CI fallback: .estate/bench/summary.json, same shape as the
+    // envelope's benches array.
+    if benches.is_empty() {
+        let summary = Path::new(repo).join(".estate/bench/summary.json");
+        if let Ok(raw) = std::fs::read_to_string(&summary) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                for b in v.as_array().cloned().unwrap_or_default() {
+                    let get = |k: &str| b[k].as_f64().unwrap_or(0.0);
+                    benches.push(BenchPercentiles {
+                        name: b["name"].as_str().unwrap_or_default().to_string(),
+                        samples: b["samples"].as_u64().unwrap_or(0) as usize,
+                        p50_ms: get("p50_ms"),
+                        p90_ms: get("p90_ms"),
+                        p95_ms: get("p95_ms"),
+                        p99_ms: get("p99_ms"),
+                        p999_ms: get("p999_ms"),
+                        mean_ms: get("mean_ms"),
+                    });
+                }
+            }
+        }
+    }
+
     benches.sort_by(|a, b| a.name.cmp(&b.name));
+    let source = if benches.is_empty() {
+        "target/criterion (existing bench output)"
+    } else {
+        "criterion samples.json (nearest-rank percentiles over per-iteration latencies)"
+    };
     if benches.is_empty() {
         return envelope(
             "estate.metrics.bench",
             json!({
                 "status": "no-benches",
                 "dir": criterion.display().to_string(),
-                "source": "target/criterion (existing bench output)"
+                "source": source
             }),
             at,
         );
@@ -143,7 +174,7 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
         json!({
             "status": "ok",
             "benches": bench_json,
-            "source": "target/criterion samples.json (nearest-rank percentiles over per-iteration latencies)"
+            "source": source
         }),
         at,
     )
@@ -242,6 +273,24 @@ mod tests {
         let p50 = benches[0]["p50_ms"].as_f64().expect("numeric");
         // Nearest-rank p50 of [1000,2000,3000,4000] is the 2nd sample.
         assert!((p50 - 2000.0 / 1_000_000.0).abs() < 1e-12); // 2.0 us
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn ci_summary_json_fallback_when_no_criterion_output() {
+        let tmp = std::env::temp_dir().join(format!("estate-bench-ci-{}", std::process::id()));
+        let dir = tmp.join(".estate/bench");
+        std::fs::create_dir_all(&dir).expect("dirs created");
+        std::fs::write(
+            dir.join("summary.json"),
+            r#"[{"name":"fetch.parse","samples":42,"p50_ms":0.001,"p90_ms":0.002,"p95_ms":0.003,"p99_ms":0.004,"p999_ms":0.005,"mean_ms":0.0015}]"#,
+        )
+        .expect("fixture written");
+        let v = collect(tmp.to_str().expect("utf8"), None);
+        let d = &v["data"];
+        assert_eq!(d["status"], "ok");
+        assert_eq!(d["benches"][0]["name"], "fetch.parse");
+        assert_eq!(d["benches"][0]["p99_ms"], 0.004);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
