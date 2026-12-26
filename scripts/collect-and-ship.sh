@@ -6,6 +6,10 @@
 # Run by the daily `estate-metrics-ingest` automation; can be run by hand.
 set -euo pipefail
 
+# FoundationDB client for aether-core's test gate (user-local lib from
+# the CI .deb; gcc expands LIBRARY_PATH into linker -L paths).
+export LIBRARY_PATH="${HOME}/.local/lib${LIBRARY_PATH:+:${LIBRARY_PATH}}"
+
 ESTATE=~/dev/src/github.com/WyattAu
 KEYDIR=~/.config/opencode/keys
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/fast/cargo-target-estate-metrics}"
