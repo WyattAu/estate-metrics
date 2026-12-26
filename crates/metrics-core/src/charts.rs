@@ -67,7 +67,7 @@ pub fn hbar(title: &str, bars: &[(String, f64)], unit: &str) -> String {
 }
 
 /// Scatter plot from (x, y, label) triples.
-pub fn scatter(title: &str, points: &[(f64, f64, &str)], x_label: &str, y_label: &str) -> String {
+pub fn scatter(title: &str, points: &[(f64, f64, &str)], x_label: &str, _y_label: &str) -> String {
     if points.is_empty() {
         return String::new();
     }
@@ -107,7 +107,7 @@ pub fn scatter(title: &str, points: &[(f64, f64, &str)], x_label: &str, y_label:
         ));
         s.push_str(&format!(
             "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-size=\"10\" fill=\"#333\">{}</text>",
-            x, y, esc(&p.2)
+            x, y, esc(p.2)
         ));
     }
 
@@ -122,7 +122,7 @@ pub fn scatter(title: &str, points: &[(f64, f64, &str)], x_label: &str, y_label:
 }
 
 /// Grouped bar chart: one group per series, bars within each group.
-pub fn grouped(title: &str, groups: &[(&str, Vec<(&str, f64)>)]) -> String {
+pub fn grouped(title: &str, groups: &[(&str, Vec<(&str, f64)>)], _y_label: &str) -> String {
     if groups.is_empty() {
         return String::new();
     }
@@ -152,6 +152,7 @@ pub fn grouped(title: &str, groups: &[(&str, Vec<(&str, f64)>)]) -> String {
                 0.0
             };
             let color = colors[bi % colors.len()];
+            let _ = label;
             out_push_bar(&mut s, bx, H - MB - bh, bar_w, bh, color);
             out_push_label(
                 &mut s,
@@ -234,7 +235,7 @@ mod tests {
             ("fetch-kit", vec![("dl", 2558.0), ("stars", 0.0)]),
             ("reqwest", vec![("dl", 1076689702.0), ("stars", 12047.0)]),
         ];
-        let svg = grouped("test", &groups);
+        let svg = grouped("test", &groups, "count");
         assert!(svg.contains("<svg"));
         assert!(svg.contains("</svg>"));
     }
