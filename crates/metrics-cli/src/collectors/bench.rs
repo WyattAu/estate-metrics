@@ -90,7 +90,10 @@ fn bench_slug(rel: &Path) -> String {
 /// silently (the fact of no data is the envelope).
 pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
     let criterion = Path::new(repo).join("target").join("criterion");
-    let mut benches: Vec<BenchPercentiles> = Vec::new();
+    // One entry per bench: newest baseline wins (criterion writes both
+    // `new/` and a named baseline like `collect/`).
+    let mut newest: std::collections::BTreeMap<String, (std::time::SystemTime, BenchPercentiles)> =
+        std::collections::BTreeMap::new();
 
     let mut stack = vec![criterion.clone()];
     while let Some(dir) = stack.pop() {
@@ -98,12 +101,25 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
             continue;
         };
         let entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
-        // A directory containing samples.json is a baseline dir for its
-        // parent bench; take the newest such sibling by mtime.
-        let has_samples = entries.iter().any(|e| e.file_name() == "samples.json");
+        // A directory containing sample(s).json is a baseline dir for its
+        // parent bench.
+        let has_samples = entries.iter().any(|e| {
+            e.file_name() == "samples.json" || e.file_name() == "sample.json"
+        });
         if has_samples {
             if let Some(b) = parse_baseline(&dir, &criterion) {
-                benches.push(b);
+                let mtime = ["sample.json", "samples.json"]
+                    .iter()
+                    .filter_map(|f| dir.join(f).metadata().ok())
+                    .filter_map(|m| m.modified().ok())
+                    .min()
+                    .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                match newest.get(&b.name) {
+                    Some((t, _)) if *t >= mtime => {}
+                    _ => {
+                        newest.insert(b.name.clone(), (mtime, b));
+                    }
+                }
             }
             continue;
         }
@@ -113,6 +129,8 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
             }
         }
     }
+    let mut benches: Vec<BenchPercentiles> =
+        newest.into_values().map(|(_, b)| b).collect();
 
     // CI fallback: .estate/bench/summary.json, same shape as the
     // envelope's benches array.
@@ -180,21 +198,33 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
     )
 }
 
-/// Parse one baseline directory (`.../<bench>/<baseline>/samples.json`).
+/// Parse one baseline directory (`.../<bench>/<baseline>/`). Criterion
+/// 0.4+ writes `sample.json`; older versions wrote `samples.json`. Both
+/// hold `{"iters": [...], "times": [...]}` (flat, or nested arrays under
+/// some sampling modes — flattened before use).
 fn parse_baseline(dir: &Path, criterion_root: &Path) -> Option<BenchPercentiles> {
-    let samples_path = dir.join("samples.json");
+    let samples_path = ["sample.json", "samples.json"]
+        .iter()
+        .map(|f| dir.join(f))
+        .find(|p| p.exists())?;
     let raw = std::fs::read_to_string(&samples_path).ok()?;
     let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    let iters: Vec<u64> = v["iters"]
-        .as_array()?
-        .iter()
-        .filter_map(|x| x.as_f64().map(|f| f as u64))
-        .collect();
-    let times: Vec<f64> = v["times"]
-        .as_array()?
-        .iter()
-        .filter_map(|x| x.as_f64())
-        .collect();
+    let flat = |key: &str| -> Vec<f64> {
+        match &v[key] {
+            serde_json::Value::Array(items) => items
+                .iter()
+                .flat_map(|x| match x {
+                    serde_json::Value::Array(inner) => {
+                        inner.iter().filter_map(|y| y.as_f64()).collect::<Vec<_>>()
+                    }
+                    _ => x.as_f64().into_iter().collect(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let iters: Vec<u64> = flat("iters").iter().map(|f| *f as u64).collect();
+    let times: Vec<f64> = flat("times");
     let mut b = from_samples(&iters, &times)?;
     // Bench name: path relative to criterion root, minus the baseline
     // segment. `fetch/parse/64/base` -> `fetch.parse.64`.

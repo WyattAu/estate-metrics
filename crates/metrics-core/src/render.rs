@@ -160,7 +160,7 @@ pub fn render_block(
                 lines.push("|---|---|---|---|---|---|---|".to_string());
                 let fmt = |v: &serde_json::Value| {
                     v.as_f64()
-                        .map(|x| format!("{x:.3}"))
+                        .map(|x| format!("{x:.6}"))
                         .unwrap_or_else(|| "n/a".into())
                 };
                 for b in rows {

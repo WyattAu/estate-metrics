@@ -91,6 +91,7 @@ enum Family {
     Platform,
     Size,
     Security,
+    Bench,
     All,
 }
 
@@ -236,6 +237,7 @@ fn main() {
                         .as_deref(),
                     now.as_deref(),
                 )),
+                Family::Bench => Ok(collectors::bench::collect(&repo_s, now.as_deref())),
                 Family::All => slug
                     .as_deref()
                     .ok_or_else(|| "--slug is required for all".to_string())
