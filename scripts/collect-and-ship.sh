@@ -13,8 +13,13 @@ BIN="$CARGO_TARGET_DIR/release/estate-metrics"
 PILOTS=(
   fetch-kit civil-date tape-kit
   uring-kit atomic-write-kit conformance-kit sql-kit
-  alloc-kit argus auditlog bench-hub graphify
-  aperture-vault analytics-kit algo-kit skylark
+  alloc-kit argus auditlog bench-hub
+  aperture-vault analytics-kit algo-kit
+  a11y-kit accessctl actor-kit aether-core
+  ai-memory alertkit alloc-suite api-types
+  app-error archive-kit audiobook-core authbox
+  barbican bar-store-kit bench-kit billing-kit
+  blobkit breaker cachekit chaos-kit
 )
 
 # Competitor sets: crate:github-slug pairs per pilot repo (the
