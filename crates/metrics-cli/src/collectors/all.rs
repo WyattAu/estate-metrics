@@ -7,7 +7,7 @@ use std::process::Command;
 use metrics_core::{envelope, Label, Metric, Unit};
 use serde_json::{json, Value};
 
-use super::{cargo, ci, code, docs, git, graph, platform, security, size};
+use super::{bench, cargo, ci, code, docs, git, graph, platform, security, size};
 
 #[cfg(not(target_arch = "wasm32"))]
 fn fetch_history(api: &str, repo: &str, metric: &str) -> Result<Vec<(String, f64)>, String> {
@@ -115,6 +115,27 @@ fn metric_rows(families: &[(&str, &Value)]) -> Vec<Value> {
                     "cargo audit",
                 );
             }
+            "bench" => {
+                let src = d["source"].as_str().unwrap_or("cargo criterion");
+                for b in d["benches"].as_array().cloned().unwrap_or_default() {
+                    let name = b["name"].as_str().unwrap_or_default().to_string();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    for (p, key) in [("p50", "p50_ms"), ("p95", "p95_ms"), ("p99", "p99_ms")] {
+                        if let Some(v) = b[key].as_f64() {
+                            row(
+                                &mut rows,
+                                &format!("bench.{name}.{p}"),
+                                json!(v),
+                                Unit::Millis,
+                                Label::Measured,
+                                src,
+                            );
+                        }
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -148,6 +169,7 @@ pub fn collect(
     let git_env = git::collect(repo, at);
     let graph_env = graph::collect(repo, at)?;
     let size_env = size::collect(repo, artifacts, at);
+    let bench_env = bench::collect(repo, at);
     let families = [
         ("cargo", &cargo_env),
         ("ci", &ci_env),
@@ -159,6 +181,7 @@ pub fn collect(
         ("git", &git_env),
         ("graph", &graph_env),
         ("size", &size_env),
+        ("bench", &bench_env),
     ];
     let repo_name = std::path::Path::new(repo)
         .file_name()
@@ -208,6 +231,7 @@ pub fn collect(
             "git": git_env.clone(),
             "graph": graph_env.clone(),
             "size": size_env.clone(),
+            "bench": bench_env.clone(),
         },
         "metrics": metric_rows(&families),
     });

@@ -144,6 +144,45 @@ pub fn render_block(
         lines.extend(mermaid_chart(name.as_str(), &pts[..]));
     }
 
+    // Benchmarks: percentile table from criterion output when the repo
+    // ships bench data. Latencies are per-iteration ms, nearest-rank.
+    if let Some(bench) = snapshot.families.get("bench").and_then(|p| p.get("data")) {
+        if let Some(rows) = bench["benches"].as_array() {
+            if !rows.is_empty() {
+                lines.push(String::new());
+                lines.push("<details>".to_string());
+                lines.push(
+                    "<summary><b>Benchmarks</b> (p50 / p95 / p99, ms per iter)</summary>"
+                        .to_string(),
+                );
+                lines.push(String::new());
+                lines.push("| Bench | p50 | p95 | p99 | p99.9 | mean | samples |".to_string());
+                lines.push("|---|---|---|---|---|---|---|".to_string());
+                let fmt = |v: &serde_json::Value| {
+                    v.as_f64()
+                        .map(|x| format!("{x:.3}"))
+                        .unwrap_or_else(|| "n/a".into())
+                };
+                for b in rows {
+                    lines.push(format!(
+                        "| {} | {} | {} | {} | {} | {} | {} |",
+                        b["name"].as_str().unwrap_or("?"),
+                        fmt(&b["p50_ms"]),
+                        fmt(&b["p95_ms"]),
+                        fmt(&b["p99_ms"]),
+                        fmt(&b["p999_ms"]),
+                        fmt(&b["mean_ms"]),
+                        b["samples"]
+                            .as_u64()
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|| "?".into()),
+                    ));
+                }
+                lines.push("</details>".to_string());
+            }
+        }
+    }
+
     // Collapsible ecosystem comparison: measured facts, ids on private
     // surfaces only.
     if let Some(comp) = snapshot
@@ -528,6 +567,30 @@ mod tests {
         // the security family; the paper cell shows counts only. The
         // visibility is enforced at the family level.
         assert!(private.contains("advisories.open"));
+    }
+
+    #[test]
+    fn bench_table_renders_inside_details() {
+        let mut s = snapshot(false);
+        s.families = json!({"bench": {"fmt": "estate.data", "ver": 1, "data": {
+            "status": "ok",
+            "benches": [
+                {"name": "fetch.parse.64", "samples": 100, "p50_ms": 0.002,
+                 "p95_ms": 0.004, "p99_ms": 0.009, "p999_ms": 0.011, "mean_ms": 0.003},
+                {"name": "fetch.stream.1mb", "samples": 50, "p50_ms": 1.5,
+                 "p95_ms": 2.2, "p99_ms": 3.4, "p999_ms": 3.9, "mean_ms": 1.6},
+            ],
+        }}});
+        let block = render_block(&s, None, false).expect("renders");
+        let text = block.join("\n");
+        assert!(text.contains("<summary><b>Benchmarks</b>"));
+        assert!(text.contains("fetch.parse.64"));
+        assert!(text.contains("0.009"));
+        assert!(text.contains("1.500"));
+        // No bench family -> no section (paper layout stays clean).
+        let plain = snapshot(false);
+        let block2 = render_block(&plain, None, false).expect("renders");
+        assert!(!block2.join("\n").contains("Benchmarks"));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! (repo state, recorded upstream, clock) so tests replay fixtures.
 
 pub mod all;
+pub mod bench;
 pub mod cargo;
 pub mod ci;
 pub mod code;
