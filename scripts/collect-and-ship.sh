@@ -10,7 +10,12 @@ ESTATE=~/dev/src/github.com/WyattAu
 KEYDIR=~/.config/opencode/keys
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/fast/cargo-target-estate-metrics}"
 BIN="$CARGO_TARGET_DIR/release/estate-metrics"
-PILOTS=(fetch-kit civil-date tape-kit)
+PILOTS=(
+  fetch-kit civil-date tape-kit
+  uring-kit atomic-write-kit conformance-kit sql-kit
+  alloc-kit argus auditlog bench-hub graphify
+  aperture-vault analytics-kit algo-kit skylark
+)
 
 # Competitor sets: crate:github-slug pairs per pilot repo (the
 # ecosystem comparison table is rendered from this measured data).
