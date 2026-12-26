@@ -50,4 +50,5 @@ where s.id = (
   where s2.repo_id = s.repo_id
   order by s2.collected_at desc, s2.id desc
   limit 1
-);
+)
+and m.value_num is not null;

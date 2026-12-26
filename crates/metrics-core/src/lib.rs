@@ -4,6 +4,7 @@
 //! number is a [`Metric`] carrying an honesty label and a source. A
 //! metric without provenance is unrepresentable, by construction.
 
+pub mod charts;
 pub mod envelope;
 pub mod lint;
 pub mod metric;
