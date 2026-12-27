@@ -7,7 +7,9 @@ use std::process::Command;
 use metrics_core::{envelope, Label, Metric, Unit};
 use serde_json::{json, Value};
 
-use super::{bench, cargo, ci, code, docs, git, graph, platform, security, size};
+use super::{
+    bench, cargo, ci, code, docs, git, graph, platform, progress, secrets, security, size,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 fn fetch_history(api: &str, repo: &str, metric: &str) -> Result<Vec<(String, f64)>, String> {
@@ -31,6 +33,34 @@ fn fetch_history(api: &str, repo: &str, metric: &str) -> Result<Vec<(String, f64
 #[cfg(target_arch = "wasm32")]
 fn fetch_history(_api: &str, _repo: &str, _metric: &str) -> Result<Vec<(String, f64)>, String> {
     Err("history fetch not available on wasm".to_string())
+}
+
+/// Read every `.rs` file under the repo (excluding target, node_modules,
+/// .git) as strings for marker/LOC scans. Bounded per-file read; skip
+/// unreadable files silently.
+fn collect_rs_sources(repo: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![std::path::PathBuf::from(repo)];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                if name == "target" || name == "node_modules" || name == ".git" {
+                    continue;
+                }
+                stack.push(path);
+            } else if name.ends_with(".rs") {
+                if let Ok(body) = std::fs::read_to_string(&path) {
+                    out.push(body);
+                }
+            }
+        }
+    }
+    out
 }
 
 fn git_commit(repo: &str) -> String {
@@ -136,6 +166,144 @@ fn metric_rows(families: &[(&str, &Value)]) -> Vec<Value> {
                     }
                 }
             }
+            "code" => {
+                let src = d["source"].as_str().unwrap_or("source scan");
+                row(
+                    &mut rows,
+                    "code.lines",
+                    d["lines"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "code.files",
+                    d["files"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "code.unsafe_blocks",
+                    d["unsafe_blocks"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "code.unwraps",
+                    d["unwrap_expect"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                if let Some(msrv) = d["msrv"].as_str() {
+                    row(
+                        &mut rows,
+                        "code.msrv",
+                        json!(msrv),
+                        Unit::Text,
+                        Label::Measured,
+                        "Cargo.toml",
+                    );
+                }
+            }
+            "graph" if d["status"] == "ok" => {
+                let src = d["source"].as_str().unwrap_or("Cargo.lock");
+                row(
+                    &mut rows,
+                    "graph.lock_packages",
+                    d["lock_packages"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "graph.deps_direct",
+                    d["deps_direct"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "graph.duplicate_crates",
+                    d["duplicate_crates"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+            }
+            "size" if d["status"] == "ok" => {
+                let src = d["source"].as_str().unwrap_or("artifact stat");
+                row(
+                    &mut rows,
+                    "size.artifacts",
+                    d["artifacts"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "size.total_bytes",
+                    d["total_bytes"].clone(),
+                    Unit::Bytes,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "size.largest_bytes",
+                    d["largest_bytes"].clone(),
+                    Unit::Bytes,
+                    Label::Measured,
+                    src,
+                );
+            }
+            "progress" => {
+                let src = d["source"].as_str().unwrap_or("source scan");
+                row(
+                    &mut rows,
+                    "progress.todo",
+                    d["todo"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                row(
+                    &mut rows,
+                    "progress.fixme",
+                    d["fixme"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    src,
+                );
+                if !d["open_issues"].is_null() {
+                    row(
+                        &mut rows,
+                        "progress.open_issues",
+                        d["open_issues"].clone(),
+                        Unit::Count,
+                        Label::Measured,
+                        "GitHub open issues+PRs",
+                    );
+                }
+            }
+            "secrets" if d["status"] == "ok" => {
+                row(
+                    &mut rows,
+                    "security.secrets_found",
+                    d["findings"].clone(),
+                    Unit::Count,
+                    Label::Measured,
+                    "gitleaks detect",
+                );
+            }
             _ => {}
         }
     }
@@ -170,6 +338,18 @@ pub fn collect(
     let graph_env = graph::collect(repo, at)?;
     let size_env = size::collect(repo, artifacts, at);
     let bench_env = bench::collect(repo, at);
+    let progress_env = {
+        let sources = collect_rs_sources(repo);
+        let name = slug.split('/').next_back().unwrap_or(slug);
+        let issues = if std::env::var("ESTATE_SKIP_GH").is_ok() {
+            None
+        } else {
+            super::super::upstream::gh_open_issues(slug)
+                .or_else(|| super::super::upstream::gh_open_issues(&format!("WyattAu/{name}")))
+        };
+        progress::collect(repo, issues, &sources, at)
+    };
+    let secrets_env = secrets::collect(repo, at);
     let families = [
         ("cargo", &cargo_env),
         ("ci", &ci_env),
@@ -182,6 +362,8 @@ pub fn collect(
         ("graph", &graph_env),
         ("size", &size_env),
         ("bench", &bench_env),
+        ("progress", &progress_env),
+        ("secrets", &secrets_env),
     ];
     let repo_name = std::path::Path::new(repo)
         .file_name()
@@ -232,6 +414,8 @@ pub fn collect(
             "graph": graph_env.clone(),
             "size": size_env.clone(),
             "bench": bench_env.clone(),
+            "progress": progress_env.clone(),
+            "secrets": secrets_env.clone(),
         },
         "metrics": metric_rows(&families),
     });

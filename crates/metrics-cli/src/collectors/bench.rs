@@ -103,9 +103,9 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
         let entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
         // A directory containing sample(s).json is a baseline dir for its
         // parent bench.
-        let has_samples = entries.iter().any(|e| {
-            e.file_name() == "samples.json" || e.file_name() == "sample.json"
-        });
+        let has_samples = entries
+            .iter()
+            .any(|e| e.file_name() == "samples.json" || e.file_name() == "sample.json");
         if has_samples {
             if let Some(b) = parse_baseline(&dir, &criterion) {
                 let mtime = ["sample.json", "samples.json"]
@@ -129,8 +129,7 @@ pub fn collect(repo: &str, at: Option<&str>) -> serde_json::Value {
             }
         }
     }
-    let mut benches: Vec<BenchPercentiles> =
-        newest.into_values().map(|(_, b)| b).collect();
+    let mut benches: Vec<BenchPercentiles> = newest.into_values().map(|(_, b)| b).collect();
 
     // CI fallback: .estate/bench/summary.json, same shape as the
     // envelope's benches array.

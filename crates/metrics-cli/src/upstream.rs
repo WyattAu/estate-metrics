@@ -34,6 +34,26 @@ pub fn fetch_crates(_name: &str) -> Result<Value, String> {
     Err("network not available on wasm; pass --crates-file".to_string())
 }
 
+/// Open issues + PRs for a repo, via the gh CLI (one API call).
+pub fn gh_open_issues(slug: &str) -> Option<usize> {
+    let out = Command::new("gh")
+        .args([
+            "api",
+            &format!("repos/{slug}"),
+            "--jq",
+            ".open_issues_count",
+        ])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<usize>()
+        .ok()
+}
+
 /// Last 60 workflow runs via the gh CLI.
 pub fn gh_runs(slug: &str) -> Result<Vec<Value>, String> {
     let out = Command::new("gh")

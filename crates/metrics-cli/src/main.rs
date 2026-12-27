@@ -92,6 +92,8 @@ enum Family {
     Size,
     Security,
     Bench,
+    Progress,
+    Secrets,
     All,
 }
 
@@ -238,6 +240,9 @@ fn main() {
                     now.as_deref(),
                 )),
                 Family::Bench => Ok(collectors::bench::collect(&repo_s, now.as_deref())),
+                Family::Progress | Family::Secrets => {
+                    Err("progress and secrets are collected via `collect all` only".to_string())
+                }
                 Family::All => slug
                     .as_deref()
                     .ok_or_else(|| "--slug is required for all".to_string())
