@@ -36,8 +36,19 @@ pub fn fetch_all(api: &str) -> Result<BTreeMap<String, Vec<Row>>, String> {
 
     let mut map = BTreeMap::new();
     for name in names {
+        if name.is_empty() || name == "." {
+            continue;
+        }
         let url = format!("{api}/repos/{name}");
-        let res = agent.get(&url).call().map_err(|e| format!("{url}: {e}"))?;
+        let res = match agent.get(&url).call() {
+            Ok(r) => r,
+            Err(e) => {
+                // A repo row without detail rows is an orphan; skip it
+                // rather than failing the whole report.
+                eprintln!("report: {url}: {e}");
+                continue;
+            }
+        };
         let body: Value = res.into_json().map_err(|e| format!("{url}: {e}"))?;
         let rows: Vec<Row> = body["metrics"]
             .as_array()
