@@ -5,6 +5,7 @@
 
 pub(crate) mod collectors;
 pub(crate) mod output;
+pub(crate) mod report;
 pub(crate) mod ship;
 pub(crate) mod upstream;
 
@@ -70,6 +71,18 @@ enum Command {
         snapshot: PathBuf,
         /// Write SQL here instead of stdout.
         #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+    /// Render a markdown report of every repo's latest metrics
+    Report {
+        /// Read API base (estate-metrics worker)
+        #[arg(
+            long,
+            default_value = "https://estate-metrics-worker.wyatt-au.workers.dev/api/estate"
+        )]
+        api: String,
+        /// Write markdown here (stdout when omitted)
+        #[arg(long)]
         out: Option<PathBuf>,
     },
     /// Render or check a README managed block.
@@ -182,6 +195,25 @@ fn main() {
                 }
             }
         }
+        Command::Report { api, out } => match report::fetch_all(&api) {
+            Ok(map) => {
+                let md = report::render(&map);
+                match out {
+                    Some(p) => {
+                        if let Err(e) = std::fs::write(p, md) {
+                            eprintln!("estate-metrics: {e}");
+                            std::process::exit(1);
+                        }
+                    }
+                    None => print!("{md}"),
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("estate-metrics: {e}");
+                1
+            }
+        },
         Command::Collect {
             family,
             repo,
