@@ -121,9 +121,9 @@ for repo in "${PILOTS[@]}"; do
   git -C "$dir" add README.md .estate
   git -C "$dir" commit -q -m "docs: estate-metrics block refresh (automated)"
   git -C "$dir" pull --rebase --autostash -q origin "$default_branch" 2>/dev/null || true
-  if git -C "$dir" push -q origin "$default_branch" 2>/dev/null; then
-    echo "readme $repo: refreshed and pushed"
-  else
+  if git -C "$dir" push origin "$default_branch" 2>&1 | grep -E 'error|rejected|failed' >&2; then
     echo "readme $repo: push failed, commit kept locally" >&2
+  else
+    echo "readme $repo: refreshed and pushed"
   fi
 done
