@@ -48,6 +48,20 @@ elliptic-curve/p256/ed25519-dalek majors in the same crates.
 These clear automatically when the parent crates migrate; they also
 resolve for any consumer that does not enable the gate feature.
 
+## aether-core (route fixes landed 2026-12-28; gate green; the semver wave 82 -> 49)
+
+The compatible wave (276 crates) cleared the stale-lock advisories. The
+remaining 49 entries are majors, in three clusters:
+
+| Cluster | Crates | Patched |
+|---|---|---|
+| RustCrypto 0.14 stack | crypto-bigint 0.7.6, curve25519-dalek 5.1, rsa 0.10 | via tokenkit 0.1.1 -> 2.0.0 (backend switch) or direct jsonwebtoken feature change |
+| sqlite | libsqlite3-sys 0.41 | via rusqlite 0.32 -> 0.44 (proven in aperture-vault) |
+| wasmtime runtime | wasmtime 25.0.3 -> 34.0.2, wasmtime-wasi 45.0.0 | the WASM actor-executor seam; the largest single migration in the estate |
+
+wasmtime's advisory has no 25.x patch (the fix was backported only to
+24.0.4 and forward-ported to 33/34), so the runtime must take the major.
+
 ## Already clean (0 vulns)
 
 uring-kit, civil-date, bench-kit, api-types, app-error (semver wave 1),
