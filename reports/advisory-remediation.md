@@ -66,7 +66,7 @@ rustls 0.23.49, libz-sys 1.1.33, webpki-roots 1.0.12, quinn-proto/quinn-udp
   default-graph count is the lower bound. The warehouse's
   `security.advisories.open` uses the audit count; the dashboard and
   report inherit that. A future refinement: record both counts.
-- blobkit: no quinn dependency exists on `main` at all — the earlier
+- blobkit: no quinn dependency exists on `main` at all - the earlier
   "6 vulns" measured the `wasm-gate` checkout's local lock, not the
   default branch. With the lockfile also gitignored (RH-5), main's
   advisory state has no audit artifact; the repo is excluded from
