@@ -72,7 +72,7 @@ export CLOUDFLARE_API_TOKEN=$(cat "$KEYDIR/cloudflare-wyattau-com")
 export CLOUDFLARE_ACCOUNT_ID=26966ba2f4b3a12cb750cd615c8d0bcf
 bunx wrangler@3 d1 execute estate-metrics --remote --file "$tmp/ingest.sql" 2>&1 \
   | grep -E '"Total queries executed"|"success"' || true
-shipped=$(grep -c 'insert or ignore' "$tmp/ingest.sql")
+shipped=$(grep -c '^insert ' "$tmp/ingest.sql")
 echo "shipped $shipped statement(s)"
 
 # Pipeline self-monitoring: record the ingest result in D1.
