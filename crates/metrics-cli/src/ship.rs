@@ -1,10 +1,13 @@
-//! Ingest: turn a snapshot envelope into idempotent warehouse SQL.
+//! Ingest: turn a snapshot envelope into refreshable warehouse SQL.
 //!
 //! Pure function plus a CLI surface: `estate-metrics ship --snapshot S`
 //! prints the SQL; pipe it into `wrangler d1 execute --remote` (or any
-//! Postgres/ SQLite client, the statements are ANSI-ish). Idempotent by
-//! `insert or ignore` on the natural keys, so replaying envelopes is
-//! always safe: the warehouse stays rebuildable.
+//! SQLite client, the statements are ANSI-ish). Upsert on the natural
+//! keys: replaying an envelope is always safe (one row per natural key),
+//! and a re-collection of the same commit refreshes the collected_at and
+//! the metric values in place - the snapshot freshness pulse the
+//! warehouse-freshness watchdog measures. The history stays one point
+//! per (repo, commit): the trends track commits, not runs.
 
 use metrics_core::render::Snapshot;
 use serde_json::Value;
@@ -26,8 +29,13 @@ pub fn snapshot_sql(env: &Value) -> Result<String, String> {
         "insert or ignore into repos(name) values ({});",
         q(&snap.repo)
     ));
+    // Upsert, not ignore: a re-collection of an unchanged commit refreshes
+    // the snapshot's collected_at (the freshness pulse the watchdog
+    // measures), keeping the same snapshot_id so the metric rows stay
+    // linked. The history remains one point per (repo, commit).
     out.push(format!(
-        "insert or ignore into snapshots(repo_id, commit_sha, collected_at) select id, {}, {} from repos where name = {};",
+        "insert into snapshots(repo_id, commit_sha, collected_at) select id, {}, {} from repos where name = {} \
+on conflict(repo_id, commit_sha) do update set collected_at = excluded.collected_at;",
         q(commit),
         q(&snap.collected_at),
         q(&snap.repo)
@@ -38,10 +46,15 @@ pub fn snapshot_sql(env: &Value) -> Result<String, String> {
             Value::String(s) => ("null".to_string(), q(s)),
             other => ("null".to_string(), q(&other.to_string())),
         };
+        // Upsert on the (snapshot_id, name) primary key: a re-collection
+        // refreshes the values in place (the snapshot's collected_at
+        // already carries the freshness).
         out.push(format!(
-            "insert or ignore into metrics(snapshot_id, name, value_num, value_text, unit, label, source_url) \
+            "insert into metrics(snapshot_id, name, value_num, value_text, unit, label, source_url) \
 select s.id, {name}, {num}, {text}, {unit}, {label}, {src} from snapshots s join repos r on r.id = s.repo_id \
-where r.name = {repo} and s.commit_sha = {commit};",
+where r.name = {repo} and s.commit_sha = {commit} \
+on conflict(snapshot_id, name) do update set value_num = excluded.value_num, value_text = excluded.value_text, \
+unit = excluded.unit, label = excluded.label, source_url = excluded.source_url;",
             name = q(&m.name),
             unit = q(&m.unit.to_string()),
             label = q(&m.label.to_string()),
