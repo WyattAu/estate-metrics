@@ -24,9 +24,19 @@ pub fn collect(repo: &str, audit: &Value, at: Option<&str>) -> Value {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or(repo);
+    // Two-tier accounting: vulnerabilities (real, patched versions exist)
+    // vs warnings (unmaintained/yanked/informational — no patch, a
+    // dependency-health signal). The total stays `advisories_open` for
+    // continuity; the split makes triage prioritizable.
+    let warnings = audit["warnings"]["unmaintained"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
     let data = json!({
         "status": "ok",
         "advisories_open": advisories.len(),
+        "vulns": advisories.len(),
+        "warnings": warnings.len(),
         "advisories": advisories,
         "source": format!("cargo audit ({repo_name})"),
     });
@@ -51,6 +61,7 @@ mod tests {
             serde_json::from_str(include_str!("../../../../fixtures/audit.json")).unwrap();
         let env = collect("repo", &audit, Some("2026-12-21T12:00:00Z"));
         assert_eq!(env["data"]["advisories_open"], 1);
+        assert_eq!(env["data"]["vulns"], 1);
         assert_eq!(env["data"]["advisories"][0]["id"], "RUSTSEC-2026-0001");
     }
 
@@ -60,5 +71,7 @@ mod tests {
             serde_json::from_str(include_str!("../../../../fixtures/audit_clean.json")).unwrap();
         let env = collect("repo", &audit, None);
         assert_eq!(env["data"]["advisories_open"], 0);
+        assert_eq!(env["data"]["vulns"], 0);
+        assert_eq!(env["data"]["warnings"], 0);
     }
 }

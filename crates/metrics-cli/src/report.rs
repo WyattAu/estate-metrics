@@ -85,11 +85,12 @@ pub fn render(map: &BTreeMap<String, Vec<Row>>) -> String {
     let mut s = String::new();
     s.push_str("# Estate metrics report\n\n");
     s.push_str("Latest collected metrics per repository, from the estate warehouse.\n\n");
-    s.push_str("| Repo | Advisories | Secrets | CI pass | Downloads | Lines | Lock deps | Unsafe | Unwraps | TODO | Open issues | Updated |\n");
-    s.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    s.push_str("| Repo | Vulns | Warnings | Secrets | CI pass | Downloads | Lines | Lock deps | Unsafe | Unwraps | TODO | Open issues | Updated |\n");
+    s.push_str("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     let mut updated = String::new();
     for (repo, rows) in map {
-        let advisories = metric_num(rows, "security.advisories.open");
+        let advisories = metric_num(rows, "security.vulns");
+        let warnings = metric_num(rows, "security.warnings");
         let secrets = metric_num(rows, "security.secrets_found");
         let ci_pass = metric_num(rows, "ci.pass_rate.30d");
         let downloads = metric_num(rows, "cargo.downloads");
@@ -109,8 +110,9 @@ pub fn render(map: &BTreeMap<String, Vec<Row>>) -> String {
             .map(|(_, _, _, ts)| ts[..10.min(ts.len())].to_string())
             .unwrap_or_default();
         s.push_str(&format!(
-            "| {repo} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {updated} |\n",
+            "| {repo} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {updated} |\n",
             cell(advisories, false),
+            cell(warnings, false),
             cell(secrets, false),
             cell(ci_pass, true),
             cell(downloads, false),
@@ -140,8 +142,14 @@ mod tests {
             "fetch-kit".to_string(),
             vec![
                 (
-                    "security.advisories.open".to_string(),
+                    "security.vulns".to_string(),
                     Some(0.0),
+                    None,
+                    "2026-12-27T01:00:00Z".to_string(),
+                ),
+                (
+                    "security.warnings".to_string(),
+                    Some(2.0),
                     None,
                     "2026-12-27T01:00:00Z".to_string(),
                 ),
@@ -177,8 +185,9 @@ mod tests {
     #[test]
     fn renders_all_columns_and_marks_missing() {
         let md = render(&fixture());
-        assert!(md.contains("| fetch-kit | 0 | - | 60.0% | 2558 |"));
-        assert!(md.contains("Advisories"));
+        assert!(md.contains("| fetch-kit | 0 | 2 | - | 60.0% | 2558 |"));
+        assert!(md.contains("Vulns"));
+        assert!(md.contains("Warnings"));
         assert!(md.contains("last collection 2026-12-27"));
     }
 

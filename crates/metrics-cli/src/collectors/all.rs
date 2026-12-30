@@ -136,14 +136,35 @@ fn metric_rows(families: &[(&str, &Value)]) -> Vec<Value> {
                 }
             }
             "security" => {
+                let src = d["source"].as_str().unwrap_or("cargo audit");
                 row(
                     &mut rows,
                     "security.advisories.open",
                     d["advisories_open"].clone(),
                     Unit::Count,
                     Label::Measured,
-                    "cargo audit",
+                    src,
                 );
+                if let Some(v) = d["vulns"].as_u64() {
+                    row(
+                        &mut rows,
+                        "security.vulns",
+                        json!(v),
+                        Unit::Count,
+                        Label::Measured,
+                        src,
+                    );
+                }
+                if let Some(w) = d["warnings"].as_u64() {
+                    row(
+                        &mut rows,
+                        "security.warnings",
+                        json!(w),
+                        Unit::Count,
+                        Label::Measured,
+                        src,
+                    );
+                }
             }
             "bench" => {
                 let src = d["source"].as_str().unwrap_or("cargo criterion");
