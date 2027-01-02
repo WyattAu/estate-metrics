@@ -18,3 +18,8 @@ ureq = { version = "2", features = ["json"] }
 civil-date = "0.2"
 schemars = "0.8"
 metrics-core = { path = "crates/metrics-core" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
