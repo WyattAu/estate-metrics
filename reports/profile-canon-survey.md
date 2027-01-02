@@ -49,3 +49,14 @@ debug = true` (already canon).
   skillkit, tachyon-plugins, trendkit.
 - estate-metrics itself is on the list: fix its own Cargo.toml in a
   follow-up lane (this lane only adds this report).
+
+## Remainder closed (2027-01-02)
+
+All 33 remaining workspaces fixed: 32 pushed (origin; estate-data-kit and
+need-radar pushed to forgejo+github), 1 local-only (tachyon-plugins, no
+git remote). DEVIATE repos kept existing keys and gained only the missing
+canon keys (tachyon kept opt-level=z/panic=abort); every Cargo.toml was
+TOML-validated. estate-metrics' own profile is fixed in 675c4f1.
+
+- MISSING (26): advent-of-code 92debec, algo-kit be3edf5, alloc-kit 741534d, archive-kit e8ee56c, atomic-write-kit d87f055, bar-store-kit 06bea8d, bench-kit 7ce4667, bt-engine c8799aa, chisel-platform a4b7e74, civil-date 67aa7ad, ds-kit 1ec2546, enc-kit fd154e0, estate-data-kit 5827fc7, estate-metrics 675c4f1, lru-policy 929978b, math-kit a02b0d5, mcp-fleet-doctor 86afbd9, need-radar 4fc111f, pay-kit dfd7b1c, polyfont 5ec1eeb, reggap b46aa7d, si-kit f84c0f3, stats-kit b838671, text-kit 50dbc4c, type-kit b99f65c, units-kit 8ff41aa
+- DEVIATE (7): comfyui-kit 5411efd, problem-miner 4c8ba9f, reply-watcher f8fb8f8, signalkit 95d7270, skillkit 727b891, tachyon-plugins 2558220 (local-only), trendkit da2d9fd
